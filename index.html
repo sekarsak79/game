@@ -21,7 +21,12 @@ pre{background:#17213d;color:#fff;padding:12px;border-radius:8px;overflow:auto;w
 textarea{width:100%;min-height:130px}
 #opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #opts button{white-space:pre-wrap;font-family:ui-monospace,monospace}
-#timer{font-size:2rem;font-weight:800;color:var(--blue)}
+.bar{height:22px;background:#8884;border-radius:11px;overflow:hidden}.bar i{display:block;height:100%;width:0;transition:width .1s linear}
+#phase{font-weight:800;font-size:1.3rem;margin:0 0 6px}
+.av{display:inline-block;width:40px;height:40px;border-radius:50%;object-fit:cover;font-size:30px;line-height:40px;text-align:center;vertical-align:middle}
+#avs button{font-size:26px;padding:4px 8px}#avs .sel{background:var(--yellow)}
+dialog{background:var(--card);color:var(--ink);border:3px solid var(--blue);border-radius:12px}
+#final tr:first-child{font-size:1.6rem;font-weight:800}
 #msg{font-weight:700;white-space:pre-wrap}
 td{padding:4px 14px 4px 0}
 </style>
@@ -31,17 +36,24 @@ td{padding:4px 14px 4px 0}
 <h1>Питон-дуэль</h1>
 <section id="login">
   <p><input id="name" placeholder="Твоё имя" maxlength="16"></p>
+  <p>Выбери аватарку:</p>
+  <p id="avs"></p>
+  <p><label>или загрузи свою картинку: <input type="file" id="file" accept="image/*"></label></p>
+  <p><button id="make">Сделать игру</button></p>
   <p><button class="main" id="create">Создать игру (учитель)</button></p>
   <p><input id="code" placeholder="Код комнаты" maxlength="4" inputmode="numeric"> <button id="join">Войти в игру</button></p>
   <p id="status"></p>
 </section>
+<dialog id="maker"><h2>Сделать игру</h2><p>Конструктор своих задач скоро появится.</p><button id="closeMaker">Закрыть</button></dialog>
 <section id="host" hidden>
   Код комнаты: <b id="room" style="font-size:2rem"></b>
   <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
+  <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через 10 секунд</label></p>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
 </section>
 <section id="game" hidden>
-  <div id="timer"></div>
+  <p id="phase"></p>
+  <div class="bar"><i id="fill"></i></div>
   <p id="q"></p>
   <pre id="snippet"></pre>
   <div id="opts"></div>
@@ -51,6 +63,7 @@ td{padding:4px 14px 4px 0}
   </div>
   <p id="msg"></p>
 </section>
+<section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 <section id="board" hidden><table id="scores"></table></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -78,6 +91,46 @@ const TASKS=[
 {q:"Финал! Прочитай слово и выведи его и его длину, как в примере (слово: школа).",i:"школа",e:"школа - 5",n:/len\s*\(/}
 ];
 const $=id=>document.getElementById(id);
+let avatar="🐍",wrong=0,auto,list=[];
+const limitOf=t=>t.o?45:150;
+// чем быстрее, тем больше: от 1000 до 100, минус 200 за каждую ошибку, но не меньше 50
+const pts=(time,lim,w)=>Math.max(50,Math.round(1000-900*Math.min(time/lim,1))-200*w);
+function bar(f,color){$("fill").style.width=Math.max(0,Math.min(f,1))*100+"%";$("fill").style.background=color}
+function pick(v,btn){avatar=v;[...$("avs").children].forEach(b=>b.classList.toggle("sel",b===btn))}
+["🐍","🐱","🦊","🐼","🤖","👾","🚀","🦄"].forEach((v,i)=>{
+  const b=document.createElement("button");b.textContent=v;b.onclick=()=>pick(v,b);
+  $("avs").append(b);if(!i)pick(v,b);
+});
+$("file").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const c=document.createElement("canvas");c.width=c.height=80;
+    const m=Math.min(img.width,img.height);
+    c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,80,80);
+    pick(c.toDataURL("image/jpeg",.8));URL.revokeObjectURL(img.src);
+  };
+  img.src=URL.createObjectURL(f);
+};
+function face(v){
+  v=String(v);
+  const pic=v.startsWith("data:image/"),el=document.createElement(pic?"img":"span");
+  el.className="av";
+  if(pic){el.src=v;el.alt=""}else el.textContent=v.slice(0,4);
+  return el;
+}
+function table(el,items){
+  el.replaceChildren(...items.map((p,i)=>{
+    const r=document.createElement("tr");
+    r.insertCell().textContent=["🥇","🥈","🥉"][i]||i+1;
+    r.insertCell().append(face(p.av));
+    r.insertCell().textContent=p.name;
+    r.insertCell().textContent=p.score;
+    return r;
+  }));
+}
+$("make").onclick=()=>$("maker").showModal();
+$("closeMaker").onclick=()=>$("maker").close();
 let isHost=false,me="host",peer,link,conns={},players={},round=-1,live=false,task,startAt=0,tick,done=true,py,deadline;
 
 loadPyodide().then(async p=>{
@@ -105,7 +158,7 @@ $("create").onclick=()=>{
   peer.on("open",()=>{
     $("login").hidden=true;$("host").hidden=false;$("board").hidden=false;
     $("room").textContent=code;
-    players.host={name:myName(),score:0};board();
+    players.host={name:myName(),av:avatar,score:0};board();
   });
   peer.on("connection",c=>{
     c.on("data",m=>onHost(c.peer,m));
@@ -121,7 +174,7 @@ $("join").onclick=()=>{
     me=id;
     link=peer.connect("pyduel-"+$("code").value.trim());
     link.on("open",()=>{
-      link.send({t:"hello",name:myName()});
+      link.send({t:"hello",name:myName(),av:avatar});
       $("login").hidden=true;$("board").hidden=false;
       $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
       $("q").textContent="Ты в игре! Ждём начала раунда.";
@@ -137,50 +190,63 @@ function board(){
   if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score)});
 }
 function onHost(id,m){
-  if(m.t==="hello"){players[id]={name:String(m.name).slice(0,16),score:0};board();return}
+  if(m.t==="hello"){players[id]={name:String(m.name).slice(0,16),av:String(m.av),score:0};board();return}
   const p=players[id];
   if(!live||!p||m.round!==round||p.res!==undefined)return;
-  p.res=m.time; // null = ошибся в тесте
+  p.res=m.time;p.wrong=m.wrong;
   checkAll();
 }
 function checkAll(){
   const active=Object.entries(players).filter(([id])=>id!=="host"||$("iplay").checked);
   if(live&&active.length&&active.every(([,p])=>p.res!==undefined))finish();
 }
-$("next").onclick=()=>{
-  round=(round+1)%TASKS.length;
+function startRound(){
+  clearTimeout(auto);
+  if(live)return;
+  if(round===TASKS.length-1){round=-1;Object.values(players).forEach(p=>p.score=0);board()}
+  round++;
   const t=TASKS[round];
   Object.values(players).forEach(p=>delete p.res);
   live=true;$("next").disabled=true;$("stop").disabled=false;
   const opts=t.o&&[...t.o].sort(()=>Math.random()-.5);
   all({t:"round",round,opts,play:$("iplay").checked});
-  deadline=setTimeout(finish,(10+(t.o?30:90))*1000);
-};
+  deadline=setTimeout(finish,(11+limitOf(t))*1000);
+}
+$("next").onclick=startRound;
+$("auto").onchange=()=>{if(!$("auto").checked)clearTimeout(auto)};
 $("stop").onclick=finish;
 function finish(){
   if(!live)return;
   live=false;clearTimeout(deadline);
-  const win=Object.values(players).filter(p=>p.res>0).sort((a,b)=>a.res-b.res);
-  win.forEach((p,i)=>p.score+=[100,75,60,50][i]||40);
-  const t=TASKS[round];
-  all({t:"end",text:(win.length?"Быстрее всех: "+win[0].name+" ("+win[0].res.toFixed(1)+" с)":"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")});
+  const t=TASKS[round],last=round===TASKS.length-1;
+  const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
+  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong);p.score+=n;return p.name+": +"+n});
   board();
+  const next=!last&&$("auto").checked;
+  all({t:"end",last,next,text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")});
+  if(next)auto=setTimeout(startRound,10000);
   $("next").disabled=false;$("stop").disabled=true;
-  $("next").textContent=round===TASKS.length-1?"Играть сначала":"Следующий раунд";
+  $("next").textContent=last?"Играть сначала":"Следующий раунд";
 }
 
 function onClient(m){
   if(m.t==="board"){
-    $("scores").replaceChildren(...m.list.map((p,i)=>{
-      const r=document.createElement("tr");
-      [i+1,p.name,p.score].forEach(v=>r.insertCell().textContent=v);
-      return r;
-    }));
+    list=m.list;table($("scores"),list);
   }
-  if(m.t==="end"){clearInterval(tick);done=true;lock(true);$("timer").textContent="Раунд окончен";$("msg").textContent=m.text}
+  if(m.t==="end"){
+    clearInterval(tick);done=true;lock(true);
+    $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");
+    if(m.last){table($("top"),list);$("final").hidden=false;$("board").hidden=true;$("final").scrollIntoView()}
+    if(m.next){
+      $("phase").textContent="Раунд окончен. Скоро следующий";
+      const end=performance.now()+10000;
+      tick=setInterval(()=>bar((end-performance.now())/10000,"var(--blue)"),100);
+    }
+  }
   if(m.t!=="round")return;
   round=m.round;task=TASKS[round];done=isHost&&!m.play;
   $("game").hidden=false;$("msg").textContent="";
+  $("final").hidden=true;$("board").hidden=false;wrong=0;
   $("q").textContent=(round+1)+"/"+TASKS.length+". "+task.q;
   const shown=task.c||(task.e&&"# Должно вывести:\n"+task.e);
   $("snippet").hidden=false;$("snippet").textContent=shown;
@@ -190,10 +256,12 @@ function onClient(m){
     const b=document.createElement("button");
     b.textContent=v;
     b.onclick=()=>{
-      const right=v===task.o[0];
-      done=true;lock(true);
-      $("msg").textContent=right?"Верно! Ждём остальных.":"Мимо. В тесте только одна попытка.";
-      send({t:"ans",round,time:right?elapsed():null});
+      if(v!==task.o[0]){
+        wrong++;b.disabled=true;b.dataset.out=1;
+        $("msg").textContent="Мимо. Попробуй другой вариант, но баллов станет меньше.";
+        return;
+      }
+      solved();
     };
     return b;
   }));
@@ -203,11 +271,19 @@ function onClient(m){
   let open=false;
   const step=()=>{
     const left=(startAt-performance.now())/1000;
-    if(left>0){$("timer").textContent="Думаем: "+Math.ceil(left);return}
-    $("timer").textContent="Решай! "+Math.floor(-left)+" с";
+    if(left>0){$("phase").textContent="Думаем…";bar(left/10,"var(--yellow)");return}
     if(!open){open=true;if(!done){lock(false);$("src").focus()}}
+    const lim=limitOf(task),f=1+left/lim;
+    bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
+    $("phase").textContent=done?"Идёт раунд":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
+    if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло"}
   };
   step();tick=setInterval(step,100);
+}
+function solved(){
+  done=true;lock(true);
+  $("msg").textContent="Верно! Ждём остальных.";
+  send({t:"ans",round,time:elapsed(),wrong});
 }
 const elapsed=()=>(performance.now()-startAt)/1000;
 function lock(v){document.querySelectorAll("#opts button,#src,#run").forEach(el=>el.disabled=v)}
@@ -221,11 +297,10 @@ $("run").onclick=()=>{
   catch(e){return penalty("Ошибка в коде:\n"+e.message.trim().split("\n").pop())}
   if(out.trimEnd()!==task.e)return penalty("Не то. Твой вывод:\n"+out);
   if(!task.n.test(code.replace(/#.*$/gm,"")))return penalty("Вывод верный, но реши тем способом, что в задании.");
-  done=true;lock(true);
-  $("msg").textContent="Верно! Ждём остальных.";
-  send({t:"ans",round,time:elapsed()});
+  solved();
 };
 function penalty(text){
+  wrong++;
   $("msg").textContent=text+"\nПовторить можно через 3 секунды.";
   $("run").disabled=true;
   const r=round;
