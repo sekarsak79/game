@@ -30,6 +30,12 @@ textarea{width:100%;min-height:130px}
 dialog{background:var(--card);color:var(--ink);border:3px solid var(--blue);border-radius:12px}
 #final tr:first-child{font-size:1.6rem;font-weight:800}
 #msg{font-weight:700;white-space:pre-wrap}
+fieldset{border:2px solid var(--blue);border-radius:8px;margin:10px 0}
+#topics label{display:inline-block;margin:2px 16px 2px 0}
+#hostmsg{color:var(--bad);font-weight:700;margin:4px 0}
+#stat{border-collapse:collapse;font-size:.9rem;margin:8px 0}
+#stat th{text-align:left;padding:4px 14px 4px 0;border-bottom:2px solid var(--blue)}
+summary{cursor:pointer;font-weight:700}
 td{padding:4px 14px 4px 0}
 #arena{display:grid;grid-template-columns:200px minmax(0,1fr) 60px;gap:16px;align-items:start}
 #players{display:flex;flex-wrap:wrap;gap:8px;align-content:start;position:sticky;top:8px}
@@ -68,9 +74,12 @@ td{padding:4px 14px 4px 0}
 <div id="veil" hidden>⏸ Пауза</div>
 <section id="host" hidden>
   Код комнаты: <b id="room" style="font-size:2rem"></b>
+  <fieldset id="topics"><legend>Темы задач</legend></fieldset>
+  <p id="hostmsg"></p>
   <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
   <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через 10 секунд</label></p>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
+  <details id="statbox" hidden><summary>📊 Статистика по раундам</summary><table id="stat"></table><p>⚠ значит, что задачу решили меньше половины играющих.</p></details>
 </section>
 <section id="game" hidden>
   <p id="phase"></p>
@@ -85,6 +94,7 @@ td{padding:4px 14px 4px 0}
     <div id="term" aria-live="polite"><span id="tt"></span><span id="te"></span><input id="ti" hidden autocomplete="off" spellcheck="false" aria-label="Ввод для input()"></div>
   </div>
   <p id="msg"></p>
+  <pre id="sol" hidden></pre>
 </section>
 <section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 </div>
@@ -116,10 +126,89 @@ onmessage=async e=>{
 };
 </script>
 <script type="text/plain" id="pySrc">
-import sys, json, random
+import sys, json, random, re, builtins
 
 class NeedInput(BaseException):
     pass
+
+# Программа ученика запускается на компьютере учителя, поэтому ей нельзя трогать страницу.
+# Разрешены только безобидные учебные модули, остальные (js, pyodide и т. д.) закрыты.
+ALLOWED = {"math", "random", "string", "time", "datetime", "itertools", "collections", "statistics", "re", "functools", "decimal", "fractions", "operator", "copy", "json"}
+_real_import = builtins.__import__
+
+def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level == 0 and name.split(".")[0] not in ALLOWED:
+        raise ImportError("модуль «%s» в этой игре недоступен" % name)
+    return _real_import(name, globals, locals, fromlist, level)
+
+# Понятная подсказка к частым ошибкам. Возвращает текст или None.
+def hint(e):
+    kind = type(e).__name__
+    text = str(e)
+    msg = getattr(e, "msg", None) or text
+    if isinstance(e, IndentationError):
+        if "expected an indented block" in msg:
+            return "после строки с двоеточием (if, else, for, while, def) следующие строки нужно писать с отступом в 4 пробела."
+        if "unexpected indent" in msg:
+            return "в этой строке лишний отступ. Строки одного уровня начинаются на одном расстоянии от края."
+        return "отступы не совпадают: у строк одного блока должно быть одинаковое число пробелов."
+    if isinstance(e, SyntaxError):
+        if "was never closed" in msg:
+            return "где-то не закрыта скобка: на каждую открывающую должна быть закрывающая."
+        if "unmatched" in msg:
+            return "лишняя закрывающая скобка."
+        if "unterminated" in msg or "EOL while" in msg:
+            return "не закрыта кавычка: кавычки у текста всегда идут парой."
+        if "expected ':'" in msg:
+            return "в конце строки с if, elif, else, for, while или def нужно поставить двоеточие."
+        if "forgot a comma" in msg:
+            return "возможно, пропущена запятая или знак действия между значениями."
+        if "Missing parentheses" in msg:
+            return "в Python print пишется со скобками: print(...)."
+        if "meant '=='" in msg or "cannot assign to" in msg:
+            return "для сравнения нужно «==», а одиночное «=» кладёт значение в переменную."
+        return "ошибка в записи кода: проверь скобки, кавычки, двоеточия и опечатки в этой строке и в строке выше."
+    if kind == "UnboundLocalError":
+        return "переменная внутри функции используется раньше, чем ей дали значение."
+    if kind == "NameError":
+        m = re.match(r"name '(.*)' is not defined", text)
+        v = m.group(1) if m else "?"
+        return "имя «%s» не найдено. Проверь опечатку и регистр букв (Name и name — разные имена), и что значение присвоено раньше, чем используется. Текст нужно писать в кавычках." % v
+    if kind == "TypeError":
+        if "can only concatenate str" in text or "unsupported operand type(s) for +" in text:
+            return "нельзя сложить текст и число. Число в текст превращает str(...), а текст в число — int(...)."
+        if "can't multiply sequence" in text:
+            return "текст можно умножать только на целое число. Если число пришло из input(), оберни его в int(...)."
+        if "not supported between instances" in text:
+            return "сравниваются текст и число. Число из input() нужно превратить через int(input())."
+        if "unsupported operand type" in text:
+            return "действие нельзя выполнить с такими значениями. Возможно, число из input() нужно превратить через int(...)."
+        if "object is not callable" in text:
+            return "то, что стоит перед скобками, не функция. Не назвал ли ты переменную именем функции (str, len, print)?"
+        if "has no len()" in text:
+            return "len() работает со строками и списками, а не с числами."
+        if "is not iterable" in text:
+            return "по числу нельзя пройтись циклом for. Для чисел нужен range(...)."
+        if "cannot be interpreted as an integer" in text:
+            return "здесь нужно целое число. Текст из input() превращай в число через int(...)."
+        if "not subscriptable" in text:
+            return "квадратные скобки с номером можно ставить после строки или списка, а не после числа."
+        if "positional argument" in text:
+            return "функции передано не столько значений, сколько в ней записано параметров."
+        return "в действии участвуют значения неподходящих типов: проверь, где текст, а где число."
+    if kind == "ValueError":
+        if "invalid literal" in text or "could not convert" in text:
+            return "текст не получается превратить в число: в нём должны быть только цифры, без букв и пробелов."
+        return "значение подходит по типу, но не подходит по смыслу."
+    if kind == "ZeroDivisionError":
+        return "на ноль делить нельзя. Проверь, чему равно то, на что делишь."
+    if kind == "IndexError":
+        return "такого номера нет. Номера начинаются с нуля, а последний равен len(...) - 1 (или просто -1)."
+    if kind == "AttributeError":
+        return "у этого значения нет такого метода. Проверь опечатку после точки и тип значения (строка это или список)."
+    if kind == "RecursionError":
+        return "функция бесконечно вызывает сама себя. Нужно условие, при котором она остановится."
+    return None
 
 # Запускает программу с заранее известными вводами.
 # Если программа просит ещё одну строку, а её нет, останавливаемся и говорим "нужен ввод".
@@ -155,14 +244,21 @@ def run(code, inputs_json, seed):
     old = sys.stdout
     sys.stdout = Writer()
     random.seed(seed)
+    env = dict(vars(builtins))
+    env["__import__"] = safe_import
+    env.pop("open", None)
+    env.pop("breakpoint", None)
     try:
-        exec(compile(code, "<student>", "exec"), {"__name__": "__main__", "input": my_input})
+        exec(compile(code, "<student>", "exec"), {"__name__": "__main__", "__builtins__": env, "input": my_input})
     except NeedInput:
         pass
     except SystemExit:
         pass
     except SyntaxError as e:
-        err = "SyntaxError: %s (строка %s)" % (e.msg, e.lineno)
+        err = "%s: %s (строка %s)" % (type(e).__name__, e.msg, e.lineno)
+        h = hint(e)
+        if h:
+            err += "\n💡 Подсказка: " + h
     except BaseException as e:
         line = None
         tb = e.__traceback__
@@ -173,6 +269,9 @@ def run(code, inputs_json, seed):
         err = "%s: %s" % (type(e).__name__, e)
         if line:
             err += " (строка %d)" % line
+        h = hint(e)
+        if h:
+            err += "\n💡 Подсказка: " + h
     finally:
         sys.stdout = old
     if st["need"]:
@@ -186,27 +285,56 @@ def run(code, inputs_json, seed):
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 <script>
 // Варианты ответа: первый в списке o всегда правильный (на экране они перемешиваются)
+// g: тема (см. GROUPS), s: заготовка в редакторе, c: код, который показывается в условии
 // i: ввод для проверки ("a|b" = две строки), e: ожидаемый вывод, n: что обязательно должно быть в коде,
-// h: скрытая вторая проверка [ввод, вывод], чтобы нельзя было просто напечатать готовый ответ
+// h: скрытая проверка [ввод, вывод] (или список таких пар), чтобы нельзя было просто напечатать готовый ответ
+// a: образцовое решение, w: короткое «почему так». Оба показываются после раунда
+const GROUPS=[["base","Основы"],["io","Ввод и вывод"],["str","Строки"],["cond","Условия"],["loop","Циклы"],["list","Списки"],["func","Функции"],["bug","Найди ошибку"]];
+const DEFAULT_ON=["base","io","str"];
 const TASKS=[
-{q:"Переменные. Что выведет код?",c:"x = 5\nx = x + 3\nx = x * 2\nprint(x)",o:["16","13","10","x"]},
-{q:"Типы данных. Что выведет код?",c:'print(type("7"))',o:["<class 'str'>","<class 'int'>","<class 'float'>","<class 'bool'>"]},
-{q:"Логика. Что выведет код?",c:"print(10 > 3 and 2 == 5)",o:["False","True","10","Ошибка"]},
-{q:"Логика. Что выведет код?",c:"print(not (4 != 4) or False)",o:["True","False","4","Ошибка"]},
-{q:"Операции. Что выведет код?",c:"print(7 // 2, 7 % 2)",o:["3 1","3.5 1","3 0","4 1"]},
-{q:"Строки и числа. Что выведет код?",c:'print("5" + "5")',o:["55","10","5 5","Ошибка"]},
-{q:"Прочитай имя через input() и выведи приветствие, как в примере (имя: Макс).",i:"Макс",h:["Аня","Привет, Аня!"],e:"Привет, Макс!",n:/input\s*\(/},
-{q:"Прочитай два числа (два input) и выведи их сумму. Пример ввода: 7 и 5.",i:"7|5",h:["20|22","42"],e:"12",n:/int\s*\(|float\s*\(/},
-{q:"Одним print выведи два слова на разных строках (подсказка: символ переноса \\n).",e:"Python\nкрут",n:/^(?![\s\S]*print[\s\S]*print)[\s\S]*\\n/},
-{q:"Выведи слова через табуляцию (подсказка: символ \\t).",e:"Имя\tВозраст",n:/\\t/},
-{q:"Индексы. Что выведет код?",c:'s = "Python"\nprint(s[1])',o:["y","P","t","Py"]},
-{q:"Выведи последнюю букву слова, используя индекс.",s:'word = "компьютер"\n',e:"р",n:/\[.+\]/},
-{q:"Срезы. Что выведет код?",c:'s = "программирование"\nprint(s[3:7])',o:["грам","ограм","грамм","рамм"]},
-{q:"С помощью среза получи слово «форма».",s:'s = "информатика"\n',e:"форма",n:/\[.*:.*\]/},
-{q:"Что выведет код?",c:'print("кот"[::-1])',o:["ток","кот","к","Ошибка"]},
-{q:"Что выведет код?",c:'print(len("Hi, PY!"))',o:["7","6","4","5"]},
-{q:"Выведи строку из примера с помощью f-строки.",s:'name = "Аня"\nage = 13\n',e:"Аня: 13 лет",n:/\bf["']/},
-{q:"Финал! Прочитай слово и выведи его и его длину, как в примере (слово: школа).",i:"школа",h:["Python","Python - 6"],e:"школа - 5",n:/len\s*\(/}
+{g:"base",q:"Переменные. Что выведет код?",c:"x = 5\nx = x + 3\nx = x * 2\nprint(x)",o:["16","13","10","x"],w:"x сначала 5, потом 8, потом 8 * 2 = 16."},
+{g:"base",q:"Типы данных. Что выведет код?",c:'print(type("7"))',o:["<class 'str'>","<class 'int'>","<class 'float'>","<class 'bool'>"],w:"Всё, что стоит в кавычках, это строка (str), даже если внутри цифра."},
+{g:"base",q:"Логика. Что выведет код?",c:"print(10 > 3 and 2 == 5)",o:["False","True","10","Ошибка"],w:"and даёт True, только если истинны обе части. Здесь 2 == 5 ложно, поэтому всё выражение ложно."},
+{g:"base",q:"Логика. Что выведет код?",c:"print(not (4 != 4) or False)",o:["True","False","4","Ошибка"],w:"4 != 4 ложно, not делает его истинным, а True or False даёт True."},
+{g:"base",q:"Операции. Что выведет код?",c:"print(7 // 2, 7 % 2)",o:["3 1","3.5 1","3 0","4 1"],w:"// даёт целую часть от деления (3), а % даёт остаток (1)."},
+{g:"base",q:"Строки и числа. Что выведет код?",c:'print("5" + "5")',o:["55","10","5 5","Ошибка"],w:"Строки склеиваются, а не складываются как числа."},
+{g:"io",q:"Прочитай имя через input() и выведи приветствие, как в примере (имя: Макс).",i:"Макс",h:["Аня","Привет, Аня!"],e:"Привет, Макс!",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name + "!")'},
+{g:"io",q:"Прочитай два числа (два input) и выведи их сумму. Пример ввода: 7 и 5.",i:"7|5",h:["20|22","42"],e:"12",n:/int\s*\(|float\s*\(/,a:"a = int(input())\nb = int(input())\nprint(a + b)",w:"input() возвращает строку. Пока её не превратить в число через int(), знак + склеит строки."},
+{g:"io",q:"Одним print выведи два слова на разных строках (подсказка: символ переноса \\n).",e:"Python\nкрут",n:/^(?![\s\S]*print[\s\S]*print)[\s\S]*\\n/,a:'print("Python\\nкрут")'},
+{g:"io",q:"Выведи слова через табуляцию (подсказка: символ \\t).",e:"Имя\tВозраст",n:/\\t/,a:'print("Имя\\tВозраст")'},
+{g:"str",q:"Индексы. Что выведет код?",c:'s = "Python"\nprint(s[1])',o:["y","P","t","Py"],w:"Номера символов начинаются с нуля: P это 0, y это 1."},
+{g:"str",q:"Выведи последнюю букву слова, используя индекс.",s:'word = "компьютер"\n',e:"р",n:/\[.+\]/,a:'word = "компьютер"\nprint(word[-1])',w:"Индекс -1 это последний символ, -2 предпоследний и так далее."},
+{g:"str",q:"Срезы. Что выведет код?",c:'s = "программирование"\nprint(s[3:7])',o:["грам","ограм","грамм","рамм"],w:"Срез [3:7] берёт символы с номерами 3, 4, 5, 6. Символ с номером 7 уже не входит."},
+{g:"str",q:"С помощью среза получи слово «форма».",s:'s = "информатика"\n',e:"форма",n:/\[.*:.*\]/,a:'s = "информатика"\nprint(s[2:7])',w:"«ф» стоит под номером 2, а «а» под номером 6. Правая граница среза не входит, поэтому 7."},
+{g:"str",q:"Что выведет код?",c:'print("кот"[::-1])',o:["ток","кот","к","Ошибка"],w:"Шаг -1 читает строку с конца к началу."},
+{g:"str",q:"Что выведет код?",c:'print(len("Hi, PY!"))',o:["7","6","4","5"],w:"len считает все символы, в том числе запятую, пробел и восклицательный знак."},
+{g:"str",q:"Выведи строку из примера с помощью f-строки.",s:'name = "Аня"\nage = 13\n',e:"Аня: 13 лет",n:/\bf["']/,a:'name = "Аня"\nage = 13\nprint(f"{name}: {age} лет")',w:"В f-строке всё, что в фигурных скобках, заменяется значением переменной."},
+{g:"str",q:"Закрепляем. Прочитай слово и выведи его и его длину, как в примере (слово: школа).",i:"школа",h:["Python","Python - 6"],e:"школа - 5",n:/len\s*\(/,a:'word = input()\nprint(word, "-", len(word))'},
+
+{g:"cond",q:"Условия. Что выведет код?",c:'x = 7\nif x > 10:\n    print("много")\nelif x > 5:\n    print("средне")\nelse:\n    print("мало")',o:["средне","много","мало","Ничего не выведет"],w:"Условия проверяются сверху вниз. x > 10 ложно, а x > 5 истинно, поэтому срабатывает вторая ветка, а остальные пропускаются."},
+{g:"cond",q:"Условия. Что выведет код?",c:'a = 3\nb = 3\nif a > b:\n    print("1")\nelif a == b:\n    print("2")\nelse:\n    print("3")',o:["2","1","3","Ничего не выведет"],w:"a > b ложно, a == b истинно, поэтому печатается 2. Ветка else не выполняется."},
+{g:"cond",q:"Прочитай число. Если оно чётное, выведи «чётное», иначе «нечётное» (число: 7).",i:"7",h:["10","чётное"],e:"нечётное",n:/\bif\b[\s\S]*%/,a:'n = int(input())\nif n % 2 == 0:\n    print("чётное")\nelse:\n    print("нечётное")',w:"Число чётное, если остаток от деления на 2 равен нулю: n % 2 == 0."},
+{g:"cond",q:"Прочитай возраст. Если он не меньше 14, выведи «можно», иначе «нельзя» (возраст: 15).",i:"15",h:[["14","можно"],["13","нельзя"]],e:"можно",n:/\bif\b/,a:'age = int(input())\nif age >= 14:\n    print("можно")\nelse:\n    print("нельзя")',w:"«Не меньше 14» значит 14 и больше, поэтому нужно >=, а не >."},
+
+{g:"loop",q:"Циклы. Что выведет код?",c:"for i in range(3):\n    print(i)",o:["0\n1\n2","1\n2\n3","0\n1\n2\n3","3"],w:"range(3) даёт три числа: 0, 1, 2. Счёт идёт с нуля, а последнее число не входит."},
+{g:"loop",q:"Циклы. Что выведет код?",c:"s = 0\nfor i in range(1, 5):\n    s = s + i\nprint(s)",o:["10","15","6","4"],w:"range(1, 5) даёт 1, 2, 3, 4 (пятёрка не входит). Сумма: 1 + 2 + 3 + 4 = 10."},
+{g:"loop",q:"Цикл while. Что выведет код?",c:"n = 1\nwhile n < 20:\n    n = n * 2\nprint(n)",o:["32","16","20","64"],w:"n меняется так: 1, 2, 4, 8, 16, 32. Когда n стало 32, условие n < 20 ложно, и цикл закончился."},
+{g:"loop",q:"Прочитай число n и выведи числа от 1 до n, каждое на новой строке (n: 3).",i:"3",h:["5","1\n2\n3\n4\n5"],e:"1\n2\n3",n:/\b(for|while)\b/,a:"n = int(input())\nfor i in range(1, n + 1):\n    print(i)",w:"Последнее число в range не входит, поэтому границу нужно брать на единицу больше: n + 1."},
+{g:"loop",q:"Прочитай число n и выведи сумму чисел от 1 до n с помощью цикла (n: 4).",i:"4",h:[["10","55"],["1","1"]],e:"10",n:/\b(for|while)\b/,a:"n = int(input())\ns = 0\nfor i in range(1, n + 1):\n    s = s + i\nprint(s)",w:"Заводим сумму s = 0 и на каждом шаге цикла прибавляем к ней очередное число."},
+
+{g:"list",q:"Списки. Что выведет код?",c:"a = [10, 20, 30]\na.append(40)\nprint(len(a))",o:["4","3","40","Ошибка"],w:"append добавляет элемент в конец списка. Теперь в нём 4 элемента."},
+{g:"list",q:"Списки. Что выведет код?",c:"a = [5, 8, 2, 9]\nprint(a[1] + a[-1])",o:["17","13","14","7"],w:"a[1] это 8 (счёт с нуля), а a[-1] это последний элемент, 9. Сумма: 8 + 9 = 17."},
+{g:"list",q:"Прочитай три числа (три input), положи их в список и выведи наибольшее с помощью max() (числа: 4, 9 и 2).",i:"4|9|2",h:[["1|1|7","7"],["-5|-2|-9","-2"]],e:"9",n:/^(?=[\s\S]*\bmax\s*\()(?=[\s\S]*\[)/,a:"a = [int(input()), int(input()), int(input())]\nprint(max(a))",w:"Список собирается в квадратных скобках, а max() возвращает его наибольший элемент."},
+{g:"list",q:"Прочитай строку из слов через пробел и выведи, сколько в ней слов (строка: я учу python).",i:"я учу python",h:[["раз два три четыре","4"],["привет","1"]],e:"3",n:/split\s*\(/,a:"words = input().split()\nprint(len(words))",w:"split() режет строку по пробелам и возвращает список слов, а len() считает, сколько их."},
+
+{g:"func",q:"Функции. Что выведет код?",c:"def f(x):\n    return x * 2 + 1\n\nprint(f(3))",o:["7","6","3","x * 2 + 1"],w:"При вызове f(3) значение x равно 3: 3 * 2 + 1 = 7. Команда return отдаёт результат, а print его выводит."},
+{g:"func",q:"Функции. Что выведет код?",c:'def hello(name):\n    print("Привет, " + name)\n\nhello("Аня")\nhello("Макс")',o:["Привет, Аня\nПривет, Макс","Привет, Аня","Привет, name\nПривет, name","Ничего не выведет"],w:"Функцию вызвали два раза, и каждый раз вместо name подставилось своё имя."},
+{g:"func",q:"Допиши функцию square(x), которая возвращает квадрат числа. Затем прочитай число и выведи square(число) (число: 5).",s:"def square(x):\n    # допиши здесь строку, которая вернёт квадрат\n    \n\n# прочитай число и вызови функцию\n",i:"5",h:[["-3","9"],["12","144"]],e:"25",n:/def\s+square[\s\S]*\breturn\b[\s\S]*square\s*\(/,a:"def square(x):\n    return x * x\n\nn = int(input())\nprint(square(n))",w:"return отдаёт результат функции наружу. Сначала функцию определяют, потом вызывают."},
+
+{g:"bug",q:"Найди ошибку. Программа должна вывести число, умноженное на 2, но выводит «77». Исправь её.",c:"# При вводе 7 должно вывести:\n14",s:"n = input()\nprint(n * 2)\n",i:"7",h:["25","50"],e:"14",n:/int\s*\(|float\s*\(/,a:"n = int(input())\nprint(n * 2)",w:"input() всегда возвращает строку, а строка, умноженная на 2, повторяется. Чтобы считать как число, нужен int()."},
+{g:"bug",q:"Найди ошибку. Программа должна вывести сумму чисел от 1 до n, но для n = 4 выводит 6 вместо 10.",c:"# При вводе 4 должно вывести:\n10",s:"n = int(input())\ns = 0\nfor i in range(n):\n    s = s + i\nprint(s)\n",i:"4",h:[["10","55"],["1","1"]],e:"10",n:/\b(for|while)\b/,a:"n = int(input())\ns = 0\nfor i in range(1, n + 1):\n    s = s + i\nprint(s)",w:"range(n) начинается с 0 и не доходит до n. Нужно range(1, n + 1)."},
+{g:"bug",q:"Найди ошибку. Программа не запускается. Исправь её.",c:"# При вводе 5 должно вывести: плюс\n# При вводе -2: минус или ноль",s:'x = int(input())\nif x > 0:\nprint("плюс")\nelse:\nprint("минус или ноль")\n',i:"5",h:[["-2","минус или ноль"],["0","минус или ноль"]],e:"плюс",n:/\bif\b/,a:'x = int(input())\nif x > 0:\n    print("плюс")\nelse:\n    print("минус или ноль")',w:"Команды внутри if и else пишутся с отступом в четыре пробела."},
+{g:"bug",q:"Найди ошибку. Программа выдаёт NameError. Исправь опечатку.",c:"# При вводе Аня должно вывести:\nПривет, Аня",s:'name = input()\nprint("Привет, " + nme)\n',i:"Аня",h:["Макс","Привет, Макс"],e:"Привет, Аня",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name)',w:"Python различает имена: nme и name это две разные переменные."}
 ];
 const $=id=>document.getElementById(id);
 let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0;
@@ -270,9 +398,18 @@ function table(el,items){
     return r;
   }));
 }
+GROUPS.forEach(([k,name])=>{
+  const l=document.createElement("label"),c=document.createElement("input");
+  c.type="checkbox";c.value=k;c.checked=DEFAULT_ON.includes(k);
+  l.append(c," "+name+" ("+TASKS.filter(t=>t.g===k).length+")");
+  $("topics").append(l);
+});
+const lockTopics=v=>{$("topics").disabled=v};
 $("make").onclick=()=>$("maker").showModal();
 $("closeMaker").onclick=()=>$("maker").close();
 let isHost=false,me="host",peer,link,conns={},players={},round=-1,live=false,task,startAt=0,tick,done=true;
+let deck=[],H=null,history=[],judging=0,finishCap=0,pauseT0=0,watch;
+const gname=Object.fromEntries(GROUPS);
 
 /* ================= Python: отдельный поток и интерактивная консоль ================= */
 let worker,pyReady=false,pyError="",pending=null,seq=0,chain=Promise.resolve();
@@ -299,7 +436,7 @@ function doCall(code,inputs,seed){
     // защита от бесконечных циклов: через 4 секунды убиваем поток и запускаем новый
     const timer=setTimeout(()=>{
       pending=null;worker.terminate();startWorker();
-      resolve({out:"",term:"",need:false,err:"Программа работает слишком долго. Нет ли бесконечного цикла?"});
+      resolve({out:"",term:"",need:false,timeout:true,err:"Программа работает слишком долго. Нет ли бесконечного цикла?"});
     },4000);
     pending={id,resolve,timer};
     worker.postMessage({id,code,inputs,seed});
@@ -355,42 +492,21 @@ $("ti").onkeydown=e=>{
 };
 $("term").onclick=()=>{if(!$("ti").hidden&&!$("ti").disabled&&!getSelection().toString())$("ti").focus()};
 
-// Проверка ответа: программа запускается сама с вводом из условия (и, если есть, со скрытым вторым вводом).
-// Возвращает null (всё верно), текст ошибки или undefined (Python ещё не готов, штрафа нет).
-async function judge(code,t){
-  sess.gen++;
-  const res=await callPy(code,t.i?t.i.split("|"):[],1);
-  showRes(res,false);
-  if(res.loading)return undefined;
-  if(res.err)return "В коде ошибка, смотри консоль.";
-  if(res.need)return "Программа просит ввести больше данных, чем нужно. Проверь, сколько раз ты вызываешь input().";
-  if(res.out.trimEnd()!==t.e)return "Вывод пока не такой, как в задании.";
-  if(!t.n.test(code.replace(/#.*$/gm,"")))return "Вывод верный, но реши тем способом, что в задании.";
-  if(t.h){
-    const r2=await callPy(code,t.h[0].split("|"),1);
-    if(r2.loading)return undefined;
-    if(r2.err||r2.need||r2.out.trimEnd()!==t.h[1])
-      return "На примере из задания всё верно, но с другими данными программа ошибается (ввод «"+t.h[0].split("|").join("», «")+"», ждали «"+t.h[1]+"»). Не печатай готовый ответ, бери данные из input().";
-  }
-  return null;
-}
-async function submit(){
+// Ответ ученика проверяет только учитель (хост): ученик отправляет номер варианта или текст программы,
+// а время, ошибки и баллы считает хост. Поэтому «подделать» их из консоли браузера нельзя.
+function submit(){
   if(done||paused||$("run").disabled)return;
-  const r=round,t=task;
-  $("run").disabled=true;
-  const verdict=await judge(cm.getValue(),t);
-  if(done||r!==round)return;
-  if(verdict===null)return solved();
-  if(verdict===undefined){$("run").disabled=false;return}
-  penalty(verdict);
+  const r=round;
+  $("run").disabled=true;$("msg").textContent="Проверяю…";
+  send({t:"ans",round:r,code:cm.getValue()});
+  clearTimeout(watch);
+  watch=setTimeout(()=>{if(!done&&r===round){$("run").disabled=false;$("msg").textContent="Ответ не дошёл до учителя. Попробуй отправить ещё раз."}},20000);
 }
 $("run").onclick=submit;
-function penalty(text){
-  wrong++;
-  $("msg").textContent=text+"\nПовторить можно через 3 секунды.";
-  $("run").disabled=true;
+function cooldown(sec){
   const r=round;
-  setTimeout(()=>{if(!done&&r===round)$("run").disabled=false},3000);
+  $("run").disabled=true;
+  setTimeout(()=>{if(!done&&r===round)$("run").disabled=false},Math.max(0,sec)*1000);
 }
 
 /* ================= Сеть ================= */
@@ -449,19 +565,82 @@ $("join").onclick=()=>{
 
 function all(m){Object.values(conns).forEach(c=>c.send(m));onClient(m)}
 function send(m){isHost?onHost("host",m):link.send(m)}
+function reply(id,m){if(id==="host")onClient(m);else if(conns[id])conns[id].send(m)}
 function board(){
-  if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score)});
+  // ученикам уходят только имя, аватарка и счёт, служебные данные игроков остаются у учителя
+  if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score).map(p=>({name:p.name,av:p.av,score:p.score}))});
+}
+
+// Что видит ученик: условие, заготовка и ввод. Ответы, проверки и решения остаются только у учителя.
+function publicTask(t){
+  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t)};
+}
+const hiddenTests=t=>!t.h?[]:typeof t.h[0]==="string"?[t.h]:t.h;
+const shortOut=s=>{s=s.trimEnd();return s.length>120?s.slice(0,120)+"…":s};
+
+// Проверка программы: запускаем её у учителя с вводом из условия, а потом с тайными вводами.
+// Возвращает null (всё верно), текст ошибки или undefined (Python ещё не готов, штрафа нет).
+async function verdictOf(code,t,p){
+  const slow="Программа работает слишком долго. Нет ли бесконечного цикла? Следующая проверка через 20 секунд.";
+  const res=await callPy(code,t.i?t.i.split("|"):[],1);
+  if(res.loading)return undefined;
+  if(res.timeout){p.cool=Date.now()+20000;return slow}
+  if(res.err)return "В программе ошибка:\n"+res.err;
+  if(res.need)return "Программа просит ввести больше данных, чем нужно. Проверь, сколько раз ты вызываешь input().";
+  if(res.out.trimEnd()!==t.e)return "Вывод пока не такой, как в задании.\nТвоя программа вывела: «"+shortOut(res.out)+"»";
+  if(t.n&&!t.n.test(code.replace(/#.*$/gm,"")))return "Вывод верный, но реши тем способом, что в задании.";
+  for(const [inp,exp] of hiddenTests(t)){
+    const r2=await callPy(code,inp.split("|"),1);
+    if(r2.loading)return undefined;
+    if(r2.timeout){p.cool=Date.now()+20000;return slow}
+    if(r2.err||r2.need||r2.out.trimEnd()!==exp)
+      return "На примере из задания всё верно, но с другими данными программа ошибается (ввод «"+inp.split("|").join("», «")+"», ждали «"+exp+"»). Не печатай готовый ответ, бери данные из input().";
+  }
+  return null;
+}
+function accept(id,p,time){
+  p.res=time;
+  reply(id,{t:"verdict",round,ok:true});
+  checkAll();
 }
 function onHost(id,m){
+  if(!m||typeof m!=="object")return;
   if(m.t==="hello"){
     // кто зашёл посреди раунда, начнёт играть со следующего и не задерживает окончание этого
     players[id]={name:String(m.name||"Игрок").slice(0,16),av:String(m.av).slice(0,20000),score:0,late:live};
     board();return;
   }
-  const p=players[id];
-  if(!live||!p||p.late||m.round!==round||p.res!==undefined)return;
-  p.res=m.time;p.wrong=m.wrong;
-  checkAll();
+  if(m.t!=="ans")return;
+  const p=players[id],now=Date.now();
+  // ответ принимается один раз, в свой раунд, не раньше конца «Думаем» и не на паузе
+  if(!live||paused||!p||p.late||m.round!==round||p.res!==undefined||p.busy||now<H.open-300)return;
+  const t=H.t,time=Math.max(0,(now-H.open)/1000);
+  if(t.o){
+    // вариант ответа: ученик присылает только номер, а правильный ответ знает один хост
+    if(!Number.isInteger(m.i)||typeof H.opts[m.i]!=="string")return;
+    if(H.opts[m.i]===t.o[0])return accept(id,p,time);
+    p.wrong++;
+    return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,text:"Мимо. Попробуй другой вариант, но баллов станет меньше."});
+  }
+  if(typeof m.code!=="string"||m.code.length>5000)return;
+  if(now<p.cool){
+    const w=Math.ceil((p.cool-now)/1000);
+    return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,wait:w,text:"Слишком часто. Подожди ещё "+w+" с."});
+  }
+  p.busy=true;p.cool=now+3000;judging++;
+  const r=round;
+  verdictOf(m.code,t,p).catch(()=>undefined).then(v=>{
+    judging--;p.busy=false;
+    if(!live||r!==round)return;
+    if(v===null)return accept(id,p,time);
+    if(v===undefined){
+      p.cool=0;
+      return reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:2,text:"Проверка сейчас занята или Python ещё загружается. Попробуй через пару секунд, штрафа нет."});
+    }
+    p.wrong++;
+    const w=Math.max(3,Math.ceil((p.cool-Date.now())/1000));
+    reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:w,text:v+"\nПовторить можно через "+w+" с."});
+  });
 }
 function checkAll(){
   const active=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked));
@@ -470,38 +649,75 @@ function checkAll(){
 function startRound(){
   if(live||paused)return;
   cancel();
-  if(round===TASKS.length-1){round=-1;Object.values(players).forEach(p=>p.score=0);board()}
+  if(round===-1||round===deck.length-1){
+    // начало новой игры: собираем задачи по выбранным темам и обнуляем счёт
+    const on=[...document.querySelectorAll("#topics input:checked")].map(i=>i.value);
+    const d=TASKS.filter(t=>on.includes(t.g));
+    if(!d.length){$("hostmsg").textContent="Отметь хотя бы одну тему.";return}
+    $("hostmsg").textContent="";
+    deck=d;history=[];renderStats();lockTopics(true);
+    round=-1;Object.values(players).forEach(p=>p.score=0);board();
+  }
   round++;
-  const t=TASKS[round];
-  Object.values(players).forEach(p=>{delete p.res;delete p.late});
+  const t=deck[round];
+  Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
-  const opts=t.o&&shuffle(t.o);
-  all({t:"round",round,opts,play:$("iplay").checked});
+  const opts=t.o&&shuffle(t.o),now=Date.now();
+  H={t,opts,open:now+10000};
+  all({t:"round",round,total:deck.length,task:publicTask(t),opts,play:$("iplay").checked});
   later(finish,(11+limitOf(t))*1000);
 }
 $("next").onclick=startRound;
 $("auto").onchange=()=>{if(!$("auto").checked&&!live)cancel()};
-$("stop").onclick=finish;
+$("stop").onclick=()=>finish(true);
 $("pause").onclick=()=>{
   const on=!paused;
-  if(on){timerLeft=timerAt-Date.now();clearTimeout(timerId)}
-  else if(timerFn)later(timerFn,timerLeft);
+  if(on){timerLeft=timerAt-Date.now();clearTimeout(timerId);pauseT0=Date.now()}
+  else{if(timerFn)later(timerFn,timerLeft);if(H)H.open+=Date.now()-pauseT0}
   $("pause").textContent=on?"▶":"⏸";
   $("next").disabled=on||live;$("stop").disabled=on||!live;
   all({t:"pause",on});
 };
-function finish(){
+const short=q=>q.length>60?q.slice(0,60)+"…":q;
+// Статистика видна только учителю и на его экране
+function renderStats(){
+  $("statbox").hidden=!history.length;
+  const head=document.createElement("tr");
+  ["№","Тема","Задача","Решили","Ошибок","Среднее время","Не решили"].forEach(v=>{const th=document.createElement("th");th.textContent=v;head.append(th)});
+  const rows=history.map(r=>{
+    const tr=document.createElement("tr");
+    [r.n,gname[r.g],(r.total&&r.ok/r.total<.5?"⚠ ":"")+r.label,r.ok+" из "+r.total,r.wrong,r.avg==null?"—":Math.round(r.avg)+" с",r.miss.join(", ")||"—"]
+      .forEach(v=>tr.insertCell().textContent=v);
+    return tr;
+  });
+  $("stat").replaceChildren(head,...rows);
+}
+function finish(force){
   if(!live)return;
+  // проверка, которая уже идёт, успевает закончиться (но не дольше 8 секунд)
+  if(judging>0&&force!==true){
+    if(!finishCap)finishCap=Date.now()+8000;
+    if(Date.now()<finishCap){setTimeout(finish,250);return}
+  }
+  finishCap=0;
   live=false;cancel();
-  const t=TASKS[round],last=round===TASKS.length-1;
+  const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong);p.score+=n;return p.name+": +"+n});
+  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong||0);p.score+=n;return p.name+": +"+n});
+  const act=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
+  const okP=act.filter(p=>p.res!==undefined);
+  history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
+    avg:okP.length?okP.reduce((a,p)=>a+p.res,0)/okP.length:null,miss:act.filter(p=>p.res===undefined).map(p=>p.name)});
+  renderStats();
+  if(last)$("statbox").open=true;
   board();
   const next=!last&&$("auto").checked;
-  all({t:"end",last,next,text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")});
+  all({t:"end",last,next,sol:t.a?"# Образцовое решение\n"+t.a:"",
+    text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")+(t.w?"\nПочему так: "+t.w:"")});
   if(next)later(startRound,10000);
   $("next").disabled=paused;$("stop").disabled=true;
   $("next").textContent=last?"Играть сначала":"Следующий раунд";
+  if(last)lockTopics(false);
 }
 
 function onClient(m){
@@ -513,10 +729,21 @@ function onClient(m){
     if(paused){pausedAt=performance.now();document.activeElement.blur()}
     else{const d=performance.now()-pausedAt;startAt+=d;nextAt+=d}
   }
+  if(m.t==="verdict"){
+    // ответ учителя на нашу попытку: верно или нет, сколько ошибок и когда можно повторить
+    if(m.round!==round||done)return;
+    clearTimeout(watch);
+    wrong=m.wrong;
+    if(m.ok){solved();return}
+    $("msg").textContent=m.text;
+    if(!task.choice)cooldown(m.wait||0);
+    return;
+  }
   if(m.t==="end"){
-    clearInterval(tick);done=true;lock(true);
+    clearInterval(tick);done=true;lock(true);clearTimeout(watch);
     sess.gen++;$("ti").hidden=true;
     $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");
+    $("sol").hidden=!m.sol;$("sol").textContent=m.sol||"";
     if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
     if(m.next){
       $("phase").textContent="Раунд окончен. Скоро следующий";
@@ -525,28 +752,24 @@ function onClient(m){
     }
   }
   if(m.t!=="round")return;
-  round=m.round;task=TASKS[round];done=isHost&&!m.play;
-  $("game").hidden=false;$("msg").textContent="";
+  round=m.round;task=m.task;done=isHost&&!m.play;
+  $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
   $("final").hidden=true;wrong=0;
-  $("q").textContent=(round+1)+"/"+TASKS.length+". "+task.q;
-  const shown=task.c||(task.e&&"# Должно вывести:\n"+task.e);
-  $("snippet").hidden=false;$("snippet").textContent=shown;
-  $("editor").hidden=!!task.o;
-  cm.setValue(task.s||"");cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
+  $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
+  $("snippet").hidden=false;$("snippet").textContent=task.snippet;
+  $("editor").hidden=task.choice;
+  cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
   resetTerm();
-  $("given").textContent=task.i
-    ?"Для проверки программа получит ввод: "+task.i.split("|").join(", затем ")+". Чтобы попробовать самому, нажми ▶ Запустить и впиши это в консоли."
+  $("given").textContent=task.inputs.length
+    ?"Для проверки программа получит ввод: "+task.inputs.join(", затем ")+". Чтобы попробовать самому, нажми ▶ Запустить и впиши это в консоли."
     :"Консоль:";
-  $("opts").replaceChildren(...(m.opts||[]).map(v=>{
+  $("opts").replaceChildren(...(m.opts||[]).map((v,i)=>{
     const b=document.createElement("button");
     b.textContent=v;
     b.onclick=()=>{
-      if(v!==task.o[0]){
-        wrong++;b.disabled=true;b.dataset.out=1;
-        $("msg").textContent="Мимо. Попробуй другой вариант, но баллов станет меньше.";
-        return;
-      }
-      solved();
+      if(done||paused)return;
+      b.disabled=true;
+      send({t:"ans",round,i});
     };
     return b;
   }));
@@ -558,19 +781,18 @@ function onClient(m){
     const left=(startAt-performance.now())/1000;
     if(left>0){$("phase").textContent="Думаем…";bar(left/10,"var(--yellow)");return}
     if(!open){open=true;if(!done){lock(false);cm.focus()}}
-    const lim=limitOf(task),f=1+left/lim;
+    const lim=task.limit,f=1+left/lim;
     bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
     $("phase").textContent=done?"Идёт раунд":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
     if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло"}
   };
   step2();tick=setInterval(()=>{if(!paused)step2()},100);
 }
+// Верный ответ подтвердил учитель. Здесь только меняется экран, баллы считает хост.
 function solved(){
   done=true;lock(true);
   $("msg").textContent="Верно! Ждём остальных.";
-  send({t:"ans",round,time:elapsed(),wrong});
 }
-const elapsed=()=>(performance.now()-startAt)/1000;
 function lock(v){
   document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
   cm.setOption("readOnly",v?"nocursor":false);
