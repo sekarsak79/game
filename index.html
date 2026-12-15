@@ -87,7 +87,7 @@ td{padding:4px 14px 4px 0}
     <div id="lbody">
       <div id="ltitle"></div>
       <div id="lsub"></div>
-      <div id="lsteps"><span id="ls1">1. Сервер</span><span id="ls2">2. Комната</span><span id="ls3">3. Канал связи</span></div>
+      <div id="lsteps"><span id="ls1">1. Сервер</span><span id="ls2">2. Комната</span><span id="ls3">3. Вход в игру</span></div>
       <div class="bar"><i id="lfill"></i></div>
       <div id="lhint"></div>
       <button id="lcancel" type="button">Отмена</button>
@@ -310,9 +310,6 @@ def run(code, inputs_json, seed):
     return json.dumps({"out": "".join(out), "term": "".join(term), "need": st["need"], "err": err})
 </script>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script>window.Peer||document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>')</script>
-<script>window.Peer||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script>window.CodeMirror||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
@@ -443,7 +440,7 @@ GROUPS.forEach(([k,name])=>{
 const lockTopics=v=>{$("topics").disabled=v};
 $("make").onclick=()=>$("maker").showModal();
 $("closeMaker").onclick=()=>$("maker").close();
-let isHost=false,me="host",peer,link,conns={},players={},round=-1,live=false,task,startAt=0,tick,done=true;
+let isHost=false,me="host",hnet,link,players={},round=-1,live=false,task,startAt=0,tick,done=true;
 let deck=[],H=null,history=[],judging=0,finishCap=0,pauseT0=0,watch;
 const gname=Object.fromEntries(GROUPS);
 
@@ -546,21 +543,237 @@ function cooldown(sec){
 }
 
 /* ================= Сеть ================= */
-/* Настройки связи. STUN помогает найти путь между устройствами, TURN передаёт данные через сервер,
-   когда прямое соединение невозможно (мобильный интернет, школьный Wi-Fi, строгие роутеры).
-   Свой TURN (надёжнее бесплатного): добавь объект {urls:"turn:ваш.сервер:443?transport=tcp",username:"...",credential:"..."} */
-const ICE_SERVERS=[
-  {urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302","stun:stun.cloudflare.com:3478","stun:global.stun.twilio.com:3478"]},
-  {urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443","turn:openrelay.metered.ca:443?transport=tcp","turns:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}
+/*NET-CORE-START*/
+/* Связь через публичные MQTT-серверы по WebSocket (wss). Подходит для обычного интернета: нужен только исходящий HTTPS-подобный канал.
+   Игра подключается ко ВСЕМ серверам сразу: учитель слушает на всех, ученик выбирает тот, где нашёл комнату.
+   Свой сервер можно добавить в список (например, wss://ваш.сервер/mqtt). */
+const BROKERS=[
+  "wss://mqtt.eclipseprojects.io:443/mqtt",
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt"
 ];
-const PEER_OPTS={config:{iceServers:ICE_SERVERS,iceCandidatePoolSize:2},debug:0};
-const SERVER_MS=15000, LINK_MS=30000;
+const NS="pyduel2/";
+const rnd=()=>Math.random().toString(36).slice(2,10);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const TE=new TextEncoder(),TD=new TextDecoder();
+const cat=(...a)=>{const n=a.reduce((s,x)=>s+x.length,0),r=new Uint8Array(n);let o=0;a.forEach(x=>{r.set(x,o);o+=x.length});return r};
+const mqStr=s=>{const b=TE.encode(s);return cat(Uint8Array.of(b.length>>8,b.length&255),b)};
+const mqLen=n=>{const r=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;r.push(d)}while(n>0);return r};
+const mqPkt=(first,body)=>cat(Uint8Array.of(first,...mqLen(body.length)),body);
+const netErr=(type,msg)=>Object.assign(new Error(msg||type),{type});
+
+/* Минимальный клиент MQTT 3.1.1 (QoS 0), чтобы не зависеть от сторонних библиотек */
+function Mq(url,o){
+  const self={url,open:false,dead:false};
+  let ws=null,buf=new Uint8Array(0),pingT=null,pid=0;const subw={};
+  const tx=p=>{if(ws&&ws.readyState===1){ws.send(p);return true}return false};
+  self.pub=(topic,text,retain)=>tx(mqPkt(0x30|(retain?1:0),cat(mqStr(topic),TE.encode(text))));
+  self.sub=topic=>new Promise(res=>{
+    pid=pid%65535+1;const id=pid;
+    subw[id]=res;setTimeout(()=>{if(subw[id]){delete subw[id];res()}},4000);
+    if(!tx(mqPkt(0x82,cat(Uint8Array.of(id>>8,id&255),mqStr(topic),Uint8Array.of(0)))))res();
+  });
+  self.unsub=topic=>{pid=pid%65535+1;tx(mqPkt(0xA2,cat(Uint8Array.of(pid>>8,pid&255),mqStr(topic))))};
+  self.close=clean=>{self.dead=true;self.open=false;clearInterval(pingT);if(clean)tx(Uint8Array.of(0xE0,0));try{ws&&ws.close()}catch(e){}};
+  self.connect=()=>new Promise((res,rej)=>{
+    let done=false;
+    const fail=e=>{if(!done){done=true;clearTimeout(to);rej(e)}};
+    const to=setTimeout(()=>{fail(netErr("timeout"));try{ws&&ws.close()}catch(e){}},o.timeout||9000);
+    try{ws=new WebSocket(url,"mqtt")}catch(e){return fail(e)}
+    ws.binaryType="arraybuffer";
+    ws.onopen=()=>{
+      let flags=2;const pl=[mqStr(o.id)];
+      if(o.will){flags|=4|(o.will.retain?32:0);pl.push(mqStr(o.will.topic),mqStr(o.will.payload))}
+      tx(mqPkt(0x10,cat(mqStr("MQTT"),Uint8Array.of(4,flags,0,120),...pl)));
+    };
+    ws.onmessage=ev=>{
+      if(typeof ev.data==="string")return;
+      buf=cat(buf,new Uint8Array(ev.data));
+      for(;;){
+        if(buf.length<2)return;
+        let i=1,mul=1,len=0,b;
+        do{if(i>=buf.length)return;b=buf[i++];len+=(b&127)*mul;mul*=128}while((b&128)&&i<5);
+        if(buf.length<i+len)return;
+        const type=buf[0]>>4,fl=buf[0]&15,body=buf.slice(i,i+len);
+        buf=buf.slice(i+len);
+        if(type===2){
+          if(body[1]===0&&!done){done=true;clearTimeout(to);self.open=true;pingT=setInterval(()=>tx(Uint8Array.of(0xC0,0)),20000);res(self)}
+          else fail(netErr("connack","connack "+body[1]));
+        }else if(type===3){
+          const qos=(fl>>1)&3,tl=(body[0]<<8)|body[1],topic=TD.decode(body.slice(2,2+tl));let off=2+tl;if(qos)off+=2;
+          try{o.onmsg&&o.onmsg(topic,TD.decode(body.slice(off)))}catch(e){console.error(e)}
+        }else if(type===9){
+          const id=(body[0]<<8)|body[1];if(subw[id]){const f=subw[id];delete subw[id];f()}
+        }
+      }
+    };
+    ws.onerror=()=>{};
+    ws.onclose=()=>{
+      clearInterval(pingT);const was=self.open;self.open=false;
+      if(!done)fail(netErr("closed"));
+      else if(was&&!self.dead&&o.onclose)o.onclose();
+    };
+  });
+  return self;
+}
+
+/* ---------- Учитель ---------- */
+function hostNet(h){
+  const hid=rnd()+rnd(),bs=BROKERS.map(url=>({url,mq:null,up:false,ann:false}));
+  let code=null,closed=false;const probe={},via={};
+  const tIn=c=>NS+c+"/h",tAll=c=>NS+c+"/all",tTo=(c,id)=>NS+c+"/c/"+id,tAlive=c=>NS+c+"/alive",tGone=NS+"gone/"+hid;
+  function route(b,t,p){
+    if(t.endsWith("/alive")){probe[t]=p;return}
+    if(code&&t===tIn(code)){
+      let d;try{d=JSON.parse(p)}catch(e){return}
+      if(!d||!d.f||!d.m)return;
+      via[d.f]=b;
+      if(d.m.t==="_bye"){h.onbye&&h.onbye(d.f)}else h.onmsg(d.f,d.m);
+    }
+  }
+  async function announce(b){
+    if(!code||!b.up||b.ann)return;
+    b.ann=true;
+    await b.mq.sub(tIn(code));
+    b.mq.pub(tAlive(code),JSON.stringify({h:hid,ts:Date.now()}),true);
+  }
+  async function up(b){
+    if(closed)return false;
+    const mq=Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tGone,payload:"1",retain:true},
+      onmsg:(t,p)=>route(b,t,p),
+      onclose:()=>{b.up=false;b.ann=false;h.onchange&&h.onchange();retry(b)}});
+    try{await mq.connect()}catch(e){return false}
+    if(closed){mq.close(true);return false}
+    b.mq=mq;b.up=true;b.ann=false;
+    h.onchange&&h.onchange();
+    await announce(b);
+    return true;
+  }
+  function retry(b){
+    if(closed)return;
+    setTimeout(async()=>{if(closed||b.up)return;if(!(await up(b)))retry(b)},3000);
+  }
+  async function claim(b){
+    for(let n=0;n<10;n++){
+      const c=String(1000+Math.floor(Math.random()*9000)),t=tAlive(c);
+      delete probe[t];
+      await b.mq.sub(t);await sleep(1200);b.mq.unsub(t);
+      const p=probe[t];let taken=false;
+      if(p){try{const d=JSON.parse(p);taken=!!d&&d.ts>Date.now()-12*3600e3}catch(e){}}
+      if(!taken)return c;
+    }
+    throw netErr("full");
+  }
+  const api={
+    get code(){return code},
+    count:()=>bs.filter(b=>b.up).length,
+    send(id,m){const b=via[id];if(b&&b.up)b.mq.pub(tTo(code,id),JSON.stringify(m))},
+    all(m){const s=JSON.stringify(m);bs.forEach(b=>{if(b.up)b.mq.pub(tAll(code),s)})},
+    close(){
+      if(closed)return;closed=true;
+      bs.forEach(b=>{if(b.up){if(code)b.mq.pub(tAlive(code),"",true);b.mq.pub(tGone,"1",true);b.mq.close(true)}});
+    },
+    async start(){
+      let first=null;
+      await new Promise(res=>{
+        let n=bs.length;
+        bs.forEach(b=>up(b).then(ok=>{
+          if(!ok)retry(b);
+          if(ok&&!first){first=b;res()}
+          if(--n===0)res();
+        }));
+      });
+      if(!first)throw netErr("network");
+      code=await claim(first);
+      await Promise.all(bs.map(announce));
+      return api;
+    }
+  };
+  return api;
+}
+
+/* ---------- Ученик ---------- */
+function joinNet(code,h){
+  const id="c"+rnd()+rnd(),tAlive=NS+code+"/alive",tIn=NS+code+"/h",tAll=NS+code+"/all",tMe=NS+code+"/c/"+id;
+  const bye=JSON.stringify({f:id,m:{t:"_bye"}});
+  return new Promise((res,rej)=>{
+    let won=null,fin=false,closed=false,api=null;
+    const bs=BROKERS.map(url=>({url,st:"conn",mq:null,t:0,hid:""}));
+    const kill=except=>bs.forEach(b=>{clearTimeout(b.t);if(b!==except&&b.mq)b.mq.close(true)});
+    const finish=type=>{if(fin||won)return;fin=true;kill(null);rej(netErr(type))};
+    const settle=()=>{
+      if(fin||won)return;
+      if(bs.every(b=>b.st==="failed"))finish("network");
+      else if(bs.every(b=>b.st==="failed"||b.st==="none"))finish("peer-unavailable");
+    };
+    const mk=b=>Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tIn,payload:bye,retain:false},
+      onmsg:(t,p)=>onm(b,t,p),
+      onclose:()=>{
+        if(b===won)lost(b);
+        else if(!won&&!fin&&b.st!=="failed"&&b.st!=="none"){b.st="failed";settle()}
+      }});
+    function onm(b,t,p){
+      if(won&&b!==won)return;
+      if(t===tAlive){
+        if(won||b.st!=="checking"||!p)return;
+        let d;try{d=JSON.parse(p)}catch(e){return}
+        if(!d||!d.h||!(d.ts>Date.now()-12*3600e3))return;
+        b.st="verify";b.hid=d.h;clearTimeout(b.t);
+        b.mq.sub(NS+"gone/"+d.h).then(()=>{b.t=setTimeout(()=>{if(b.st==="verify")win(b)},700)});
+        return;
+      }
+      if(b.hid&&t===NS+"gone/"+b.hid){
+        if(b.st==="verify"){b.st="none";settle()}
+        else if(won===b&&!closed)h.onlost&&h.onlost("gone");
+        return;
+      }
+      if(won===b&&(t===tAll||t===tMe)){let m;try{m=JSON.parse(p)}catch(e){return}h.onmsg(m)}
+    }
+    async function win(b){
+      if(won||fin)return;
+      won=b;b.st="win";kill(b);
+      await b.mq.sub(tAll);await b.mq.sub(tMe);
+      api={
+        id,
+        send:m=>{if(won.mq&&won.mq.open)won.mq.pub(tIn,JSON.stringify({f:id,m}))},
+        close(){if(closed)return;closed=true;try{api.send({t:"_bye"})}catch(e){}try{won.mq.close(true)}catch(e){}}
+      };
+      res(api);
+    }
+    async function lost(b){
+      if(b!==won||closed)return;
+      h.onstatus&&h.onstatus("reconnecting");
+      for(let n=0;n<8&&!closed;n++){
+        await sleep(1500);
+        const mq=mk(b);
+        try{await mq.connect()}catch(e){continue}
+        if(closed){mq.close(true);return}
+        b.mq=mq;
+        await mq.sub(tAll);await mq.sub(tMe);if(b.hid)await mq.sub(NS+"gone/"+b.hid);
+        h.onstatus&&h.onstatus("back");api.send({t:"_back"});return;
+      }
+      if(!closed)h.onlost&&h.onlost("net");
+    }
+    bs.forEach(b=>{
+      b.mq=mk(b);
+      b.mq.connect().then(async()=>{
+        if(fin||won){b.mq.close(true);return}
+        h.onstatus&&h.onstatus("connected");
+        b.st="checking";
+        await b.mq.sub(tAlive);
+        if(b.st==="checking")b.t=setTimeout(()=>{if(b.st==="checking"){b.st="none";settle()}},3500);
+      }).catch(()=>{b.st="failed";settle()});
+    });
+    setTimeout(()=>{if(!won&&!fin)finish(bs.some(b=>b.st!=="failed"&&b.st!=="conn")?"peer-unavailable":"network")},22000);
+  });
+}
+/*NET-CORE-END*/
 
 function myName(){return $("name").value.trim()||(isHost?"Учитель":"Игрок")}
 
 /* --- индикатор загрузки --- */
-const STEPS={1:[0,33,SERVER_MS],2:[33,66,LINK_MS/2],3:[66,96,LINK_MS/2]};
-let net=0,loadTimer=null,t0=0,stepT0=0,curStep=1;
+const STEPS={1:[0,33,10000],2:[33,66,6000],3:[66,96,10000]};
+let gen=0,loadTimer=null,t0=0,stepT0=0,curStep=1,timers=[];
 function loading(step,title,sub){
   curStep=step;stepT0=Date.now();
   if(!t0)t0=Date.now();
@@ -574,122 +787,115 @@ function paint(){
   const [from,to,max]=STEPS[curStep],st=Date.now()-stepT0,all=Math.round((Date.now()-t0)/1000);
   $("lfill").style.width=(from+(to-from)*Math.min(1,st/max))+"%";
   $("lhint").textContent=st>7000
-    ?"Идёт дольше обычного ("+all+" с). Подожди ещё немного: сеть медленная или соединение пробивается обходным путём."
+    ?"Идёт дольше обычного ("+all+" с). Подожди ещё немного: сеть медленная, пробую запасные серверы."
     :"Прошло: "+all+" с";
 }
-function loadOff(){
-  clearInterval(loadTimer);loadTimer=null;t0=0;
-  $("load").hidden=true;
-}
+function loadOff(){clearInterval(loadTimer);loadTimer=null;t0=0;$("load").hidden=true}
+function later(tok,ms,f){const t=setTimeout(()=>{if(tok===gen)f()},ms);timers.push(t);return t}
 function resetNet(){
-  net++;loadOff();
+  gen++;loadOff();
   timers.forEach(clearTimeout);timers=[];
-  try{peer&&peer.destroy()}catch(e){}
-  peer=null;link=null;isHost=false;
+  try{hnet&&hnet.close()}catch(e){}
+  try{link&&link.close()}catch(e){}
+  hnet=null;link=null;isHost=false;
   $("create").disabled=false;$("join").disabled=false;
 }
-let timers=[];
-function later(tok,ms,f){const t=setTimeout(()=>{if(tok===net)f()},ms);timers.push(t);return t}
+addEventListener("pagehide",()=>{try{hnet&&hnet.close()}catch(e){}try{link&&link.close()}catch(e){}});
 
-const SERVER_ERR=["network","server-error","socket-error","socket-closed","timeout-server"];
 function fail(e){
   const t=(e&&e.type)||"unknown",code=$("code").value.trim();
   resetNet();
   let m;
   if(t==="peer-unavailable")
     m="Комната "+code+" не найдена. Проверь код. Учитель должен создать игру первым и не закрывать вкладку.";
-  else if(t==="no-lib")
-    m="Не загрузилась библиотека связи. Обнови страницу или попробуй другую сеть.";
-  else if(SERVER_ERR.includes(t))
-    m="Не удалось связаться с сервером знакомства. Скорее всего, он недоступен в этой сети (блокировка провайдера или фильтр). Попробуй другую сеть, например мобильный интернет, или обнови страницу.";
+  else if(t==="timeout-link")
+    m="Комната найдена, но учитель не ответил. Проверь, что его вкладка открыта, и попробуй ещё раз.";
+  else if(t==="network"||t==="timeout-server")
+    m="Не удалось связаться ни с одним сервером связи. Проверь интернет. Школьная или рабочая сеть может блокировать такие соединения: попробуй другую сеть, например мобильный интернет.";
   else
-    m="Комната найдена, но канал связи не установился. Так бывает в школьных и мобильных сетях. Попробуй ещё раз или смени сеть.";
+    m="Не получилось подключиться. Обнови страницу и попробуй ещё раз.";
   $("status").className="bad";
   $("status").textContent=m+" (код: "+t+")";
 }
 
 /* --- учитель --- */
-function openRoom(tok,tries){
-  const code=String(1000+Math.floor(Math.random()*9000));
-  let p,opened=false;
-  try{p=peer=new Peer("pyduel-"+code,PEER_OPTS)}catch(e){return fail({type:"no-lib"})}
-  const wd=later(tok,SERVER_MS,()=>fail({type:"timeout-server"}));
-  p.on("error",e=>{
-    if(tok!==net||p!==peer)return;
-    if(e.type==="unavailable-id"&&!opened){clearTimeout(wd);p.destroy();if(tries<8)openRoom(tok,tries+1);else fail(e);return} // код занят, берём другой
-    if(!opened){clearTimeout(wd);fail(e)}
-  });
-  p.on("disconnected",()=>{if(tok===net&&p===peer&&!p.destroyed)try{p.reconnect()}catch(e){}});
-  p.on("open",()=>{
-    if(tok!==net)return;
-    opened=true;clearTimeout(wd);loadOff();
-    $("login").hidden=true;$("host").hidden=false;$("arena").hidden=false;$("pause").hidden=false;
-    $("room").textContent=code;
-    players.host={name:myName(),av:avatar,score:0};board();
-  });
-  p.on("connection",c=>{
-    c.on("data",m=>onHost(c.peer,m));
-    c.on("open",()=>conns[c.peer]=c);
-    c.on("close",()=>{delete conns[c.peer];delete players[c.peer];board();checkAll()});
-  });
+const byeT={};
+function hostIn(id,m){
+  clearTimeout(byeT[id]);delete byeT[id];
+  if(!m||typeof m!=="object")return;
+  if(m.t==="_back"){if(players[id])board();else hnet&&hnet.send(id,{t:"_rehello"});return}
+  if(!players[id]&&m.t!=="hello"){hnet&&hnet.send(id,{t:"_rehello"});return}
+  onHost(id,m);
 }
-$("create").onclick=()=>{
+function hostBye(id){
+  // даём 15 секунд на переподключение, прежде чем убрать игрока
+  clearTimeout(byeT[id]);
+  byeT[id]=setTimeout(()=>{delete byeT[id];if(players[id]){delete players[id];board();checkAll()}},15000);
+}
+$("create").onclick=async()=>{
   resetNet();
-  if(typeof Peer==="undefined")return fail({type:"no-lib"});
   isHost=true;
   $("create").disabled=true;$("join").disabled=true;
-  const tok=net;
-  loading(1,"Создаю комнату…","Подключаюсь к серверу знакомства");
-  openRoom(tok,0);
+  const tok=gen;
+  loading(1,"Создаю комнату…","Подключаюсь к серверам связи");
+  later(tok,35000,()=>fail({type:"timeout-server"}));
+  try{
+    const n=hnet=hostNet({onmsg:hostIn,onbye:hostBye});
+    await n.start();
+    if(tok!==gen){n.close();return}
+    loadOff();timers.forEach(clearTimeout);timers=[];
+    $("login").hidden=true;$("host").hidden=false;$("arena").hidden=false;$("pause").hidden=false;
+    $("room").textContent=n.code;
+    players.host={name:myName(),av:avatar,score:0};board();
+  }catch(e){if(tok===gen)fail(e)}
 };
 
 /* --- ученик --- */
-$("join").onclick=()=>{
+$("join").onclick=async()=>{
   const code=$("code").value.trim();
   if(!/^\d{4}$/.test(code)){$("status").className="bad";$("status").textContent="Введи код комнаты: 4 цифры.";return}
   resetNet();
-  if(typeof Peer==="undefined")return fail({type:"no-lib"});
   $("create").disabled=true;$("join").disabled=true;
-  const tok=net;
-  loading(1,"Подключаюсь…","Связываюсь с сервером знакомства");
-  let p,opened=false;
-  try{p=peer=new Peer(PEER_OPTS)}catch(e){return fail({type:"no-lib"})}
-  const wd=later(tok,SERVER_MS,()=>fail({type:"timeout-server"}));
-  p.on("error",e=>{if(tok===net&&p===peer&&!opened){clearTimeout(wd);fail(e)}});
-  p.on("disconnected",()=>{if(tok===net&&p===peer&&!p.destroyed)try{p.reconnect()}catch(e){}});
-  p.on("open",id=>{
-    if(tok!==net)return;
-    clearTimeout(wd);me=id;
-    loading(2,"Ищу комнату "+code+"…","Сервер ответил, ищу учителя");
-    const l=link=p.connect("pyduel-"+code,{reliable:true});
-    const ld=later(tok,LINK_MS,()=>fail({type:"timeout-link"}));
-    l.on("iceStateChanged",st=>{
-      if(tok!==net||opened)return;
-      if(st==="checking")loading(3,"Устанавливаю канал связи…","Пробую найти путь до учителя");
-      if(st==="failed")fail({type:"webrtc"});
+  const tok=gen;
+  let entered=false,iv=null;
+  loading(1,"Подключаюсь…","Связываюсь с серверами связи");
+  const enter=()=>{
+    entered=true;clearInterval(iv);loadOff();timers.forEach(clearTimeout);timers=[];
+    $("create").disabled=false;$("join").disabled=false;
+    $("login").hidden=true;$("arena").hidden=false;
+    $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
+    $("q").textContent="Ты в игре! Ждём начала раунда.";
+  };
+  const hello=()=>link&&link.send({t:"hello",name:myName(),av:avatar});
+  try{
+    const api=await joinNet(code,{
+      onstatus:s=>{
+        if(tok!==gen)return;
+        if(s==="connected"&&!entered&&curStep===1)loading(2,"Ищу комнату "+code+"…","Сервер ответил, ищу учителя");
+        if(s==="reconnecting")$("msg").textContent="Связь прервалась, переподключаюсь…";
+        if(s==="back")$("msg").textContent="";
+      },
+      onmsg:m=>{
+        if(tok!==gen||!m||typeof m!=="object")return;
+        if(m.t==="_rehello"){hello();return}
+        if(!entered&&m.t==="board")enter();
+        onClient(m);
+      },
+      onlost:()=>{if(tok===gen&&entered)$("msg").textContent="Связь с учителем потеряна. Обнови страницу."}
     });
-    l.on("error",()=>{if(tok===net&&!opened){clearTimeout(ld);fail({type:"webrtc"})}});
-    l.on("open",()=>{
-      if(tok!==net)return;
-      opened=true;clearTimeout(ld);loadOff();
-      $("create").disabled=false;$("join").disabled=false;
-      l.send({t:"hello",name:myName(),av:avatar});
-      $("login").hidden=true;$("arena").hidden=false;
-      $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
-      $("q").textContent="Ты в игре! Ждём начала раунда.";
-    });
-    l.on("data",onClient);
-    l.on("close",()=>{
-      if(!opened){if(tok===net){clearTimeout(ld);fail({type:"webrtc"})}return}
-      $("msg").textContent="Связь с учителем потеряна. Обнови страницу.";
-    });
-  });
+    if(tok!==gen){api.close();return}
+    link=api;
+    loading(3,"Захожу в игру…","Комната найдена, жду ответа учителя");
+    hello();
+    iv=setInterval(()=>{if(tok!==gen||entered)clearInterval(iv);else hello()},2500);
+    later(tok,12000,()=>{if(!entered)fail({type:"timeout-link"})});
+  }catch(e){if(tok===gen)fail(e)}
 };
 $("lcancel").onclick=()=>{resetNet();$("status").className="";$("status").textContent="Подключение отменено."};
 
-function all(m){Object.values(conns).forEach(c=>c.send(m));onClient(m)}
+function all(m){if(hnet)hnet.all(m);onClient(m)}
 function send(m){isHost?onHost("host",m):link.send(m)}
-function reply(id,m){if(id==="host")onClient(m);else if(conns[id])conns[id].send(m)}
+function reply(id,m){if(id==="host")onClient(m);else if(hnet)hnet.send(id,m)}
 function board(){
   // ученикам уходят только имя, аватарка и счёт, служебные данные игроков остаются у учителя
   if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score).map(p=>({name:p.name,av:p.av,score:p.score}))});
@@ -731,7 +937,7 @@ function onHost(id,m){
   if(!m||typeof m!=="object")return;
   if(m.t==="hello"){
     // кто зашёл посреди раунда, начнёт играть со следующего и не задерживает окончание этого
-    players[id]={name:String(m.name||"Игрок").slice(0,16),av:String(m.av).slice(0,20000),score:0,late:live};
+    if(!players[id])players[id]={name:String(m.name||"Игрок").slice(0,16),av:String(m.av).slice(0,20000),score:0,late:live};
     board();return;
   }
   if(m.t!=="ans")return;
