@@ -69,6 +69,16 @@ td{padding:4px 14px 4px 0}
 #lcancel{margin-top:8px;padding:4px 14px}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 @media(max-width:700px){#arena{grid-template-columns:1fr}#players{position:static}}
+/* ===== комната: возврат, исключение, баннер ===== */
+#banner{background:#d62839;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;margin:0 0 10px}
+.tile{position:relative}
+.tile.off{opacity:.45}
+.tile.off b::after{content:" 💤"}
+.tile .kick{position:absolute;top:2px;right:2px;width:26px;height:26px;padding:0;line-height:1;font-size:.9rem;border-radius:50%;border-color:var(--bad);color:var(--bad);background:var(--card)}
+.hostbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.small{padding:4px 12px;font-size:.85rem}
+#gap{width:5em;padding:4px 6px}
+#resume p{margin:6px 0}
 /* ===== Новый год ===== */
 #file{max-width:100%}
 #top{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:8px solid var(--yellow);margin:8px 0}
@@ -109,6 +119,10 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
   </div>
 </header>
 <section id="login">
+  <div id="resume">
+    <p id="resumeHostBox" hidden><button class="main" id="resumeHost" type="button"></button> <button id="forgetHost" type="button" class="small" title="Забыть эту комнату" aria-label="Забыть комнату">✕</button></p>
+    <p id="resumePlayerBox" hidden><button id="resumePlayer" type="button"></button> <button id="forgetPlayer" type="button" class="small" title="Забыть эту комнату" aria-label="Забыть комнату">✕</button></p>
+  </div>
   <p><input id="name" placeholder="Твоё имя" maxlength="16"></p>
   <p>Выбери аватарку:</p>
   <p id="avs"></p>
@@ -135,12 +149,15 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
 <aside id="players"></aside>
 <div id="center">
 <div id="veil" hidden>⏸ Пауза</div>
+<p id="banner" hidden role="status"></p>
 <section id="host" hidden>
-  Код комнаты: <b id="room" style="font-size:2rem"></b>
-  <fieldset id="topics"><legend>Темы задач</legend></fieldset>
-  <p id="hostmsg"></p>
-  <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
-  <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через 10 секунд</label></p>
+  <p class="hostbar">Код комнаты: <b id="room" style="font-size:2rem"></b> <button id="closeRoom" type="button" class="small" title="Закрыть комнату для всех игроков">Закрыть комнату</button></p>
+  <div id="setup">
+    <fieldset id="topics"><legend>Темы задач</legend></fieldset>
+    <p id="hostmsg"></p>
+    <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
+    <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через <input type="number" id="gap" min="3" max="120" value="10" inputmode="numeric"> сек.</label></p>
+  </div>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
   <details id="statbox" hidden><summary>📊 Статистика по раундам</summary><table id="stat"></table><p>⚠ значит, что задачу решили меньше половины играющих.</p></details>
 </section>
@@ -420,10 +437,16 @@ function layout(){
 }
 function tiles(){
   $("players").replaceChildren(...list.map(p=>{
-    const d=document.createElement("div");d.className="tile";d.title=p.name;
+    const d=document.createElement("div");d.className="tile"+(p.off?" off":"");d.title=p.name+(p.off?" (не в сети)":"");
     const n=document.createElement("b"),sc=document.createElement("span");
     n.textContent=p.name;sc.textContent=p.score;
-    d.append(face(p.av),n,sc);return d;
+    d.append(face(p.av),n,sc);
+    if(isHost&&p.id&&p.id!=="host"){
+      const k=document.createElement("button");k.type="button";k.className="kick";k.textContent="✕";
+      k.title="Исключить: "+p.name;k.setAttribute("aria-label","Исключить игрока "+p.name);
+      k.onclick=()=>kick(p.id,p.name);d.append(k);
+    }
+    return d;
   }));
   layout();
 }
@@ -471,7 +494,7 @@ GROUPS.forEach(([k,name])=>{
   l.append(c," "+name+" ("+TASKS.filter(t=>t.g===k).length+")");
   $("topics").append(l);
 });
-const lockTopics=v=>{$("topics").disabled=v};
+const lockTopics=v=>{$("setup").hidden=v};   // настройки видны только до старта игры
 $("make").onclick=()=>$("maker").showModal();
 $("closeMaker").onclick=()=>$("maker").close();
 let isHost=false,me="host",hnet,link,players={},round=-1,live=false,task,startAt=0,tick,done=true;
@@ -586,7 +609,7 @@ const BROKERS=[
   "wss://broker.emqx.io:8084/mqtt",
   "wss://broker.hivemq.com:8884/mqtt"
 ];
-const NS="pyduel2/";
+const NS="pyduel3/";
 const rnd=()=>Math.random().toString(36).slice(2,10);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const TE=new TextEncoder(),TD=new TextDecoder();
@@ -651,12 +674,16 @@ function Mq(url,o){
   return self;
 }
 
-/* ---------- Учитель ---------- */
-function hostNet(h){
-  const hid=rnd()+rnd(),bs=BROKERS.map(url=>({url,mq:null,up:false,ann:false}));
-  let code=null,closed=false;const probe={},via={};
+/* ---------- Учитель ----------
+   Комната живёт на серверах, пока учитель не закроет её сам. Если учитель вышел или вылетел, он возвращается
+   с тем же кодом и hid (res), а ученики видят «учитель вышел» и ждут. Присутствие учителя: "0:эпоха" в сети,
+   "1:эпоха" вышел, "2" комната закрыта. Эпоха нужна, чтобы запоздавшее «вышел» старой сессии не перебило новую. */
+function hostNet(h,res){
+  const hid=res?res.hid:rnd()+rnd(),epoch=Date.now(),bs=BROKERS.map(url=>({url,mq:null,up:false,ann:false}));
+  let code=null,closed=false,hb=0;const probe={},via={};let presence="";
   const tIn=c=>NS+c+"/h",tAll=c=>NS+c+"/all",tTo=(c,id)=>NS+c+"/c/"+id,tAlive=c=>NS+c+"/alive",tGone=NS+"gone/"+hid;
   function route(b,t,p){
+    if(t===tGone){presence=p;return}
     if(t.endsWith("/alive")){probe[t]=p;return}
     if(code&&t===tIn(code)){
       let d;try{d=JSON.parse(p)}catch(e){return}
@@ -665,15 +692,19 @@ function hostNet(h){
       if(d.m.t==="_bye"){h.onbye&&h.onbye(d.f)}else h.onmsg(d.f,d.m);
     }
   }
+  function pubAlive(b){
+    b.mq.pub(tAlive(code),JSON.stringify({h:hid,ts:Date.now()}),true);
+    b.mq.pub(tGone,"0:"+epoch,true);
+  }
   async function announce(b){
     if(!code||!b.up||b.ann)return;
     b.ann=true;
     await b.mq.sub(tIn(code));
-    b.mq.pub(tAlive(code),JSON.stringify({h:hid,ts:Date.now()}),true);
+    pubAlive(b);
   }
   async function up(b){
     if(closed)return false;
-    const mq=Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tGone,payload:"1",retain:true},
+    const mq=Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tGone,payload:"1:"+epoch,retain:true},
       onmsg:(t,p)=>route(b,t,p),
       onclose:()=>{b.up=false;b.ann=false;h.onchange&&h.onchange();retry(b)}});
     try{await mq.connect()}catch(e){return false}
@@ -691,35 +722,52 @@ function hostNet(h){
     for(let n=0;n<10;n++){
       const c=String(1000+Math.floor(Math.random()*9000)),t=tAlive(c);
       delete probe[t];
-      await b.mq.sub(t);await sleep(1200);b.mq.unsub(t);
+      await b.mq.sub(t);await sleep(1200);
       const p=probe[t];let taken=false;
       if(p){try{const d=JSON.parse(p);taken=!!d&&d.ts>Date.now()-12*3600e3}catch(e){}}
       if(!taken)return c;
     }
     throw netErr("full");
   }
+  // возвращение: если комната прямо сейчас жива в другой вкладке, не вмешиваемся
+  async function checkBusy(b){
+    const t=tAlive(res.code);delete probe[t];presence="";
+    await b.mq.sub(t);await b.mq.sub(tGone);await sleep(1200);
+    let ts=0;try{ts=JSON.parse(probe[t]).ts}catch(e){}
+    if(/^0:/.test(presence)&&Date.now()-ts<50000)throw netErr("busy");
+  }
   const api={
-    get code(){return code},
+    get code(){return code},get hid(){return hid},
     count:()=>bs.filter(b=>b.up).length,
     send(id,m){const b=via[id];if(b&&b.up)b.mq.pub(tTo(code,id),JSON.stringify(m))},
     all(m){const s=JSON.stringify(m);bs.forEach(b=>{if(b.up)b.mq.pub(tAll(code),s)})},
-    close(){
-      if(closed)return;closed=true;
-      bs.forEach(b=>{if(b.up){if(code)b.mq.pub(tAlive(code),"",true);b.mq.pub(tGone,"1",true);b.mq.close(true)}});
+    // final=false: учитель вышел, комната остаётся; final=true: комната закрыта для всех
+    close(final){
+      if(closed)return;closed=true;clearInterval(hb);
+      bs.forEach(b=>{if(b.up){
+        if(final){if(code)b.mq.pub(tAlive(code),"",true);b.mq.pub(tGone,"2",true)}
+        else b.mq.pub(tGone,"1:"+epoch,true);
+        b.mq.close(true);
+      }});
     },
     async start(){
       let first=null;
-      await new Promise(res=>{
+      await new Promise(r=>{
         let n=bs.length;
         bs.forEach(b=>up(b).then(ok=>{
           if(!ok)retry(b);
-          if(ok&&!first){first=b;res()}
-          if(--n===0)res();
+          if(ok&&!first){first=b;r()}
+          if(--n===0)r();
         }));
       });
       if(!first)throw netErr("network");
-      code=await claim(first);
+      try{
+        if(res){await checkBusy(first);code=res.code}else code=await claim(first);
+      }catch(e){api.close(false);throw e}
       await Promise.all(bs.map(announce));
+      const again=()=>{if(!closed)bs.forEach(b=>{if(b.up&&code)pubAlive(b)})};
+      hb=setInterval(again,25000);
+      setTimeout(again,2000);setTimeout(again,6000);   // повтор на случай потерянного «я в сети»
       return api;
     }
   };
@@ -727,12 +775,12 @@ function hostNet(h){
 }
 
 /* ---------- Ученик ---------- */
-function joinNet(code,h){
-  const id="c"+rnd()+rnd(),tAlive=NS+code+"/alive",tIn=NS+code+"/h",tAll=NS+code+"/all",tMe=NS+code+"/c/"+id;
+function joinNet(code,h,opt){
+  const id=(opt&&opt.id)||"c"+rnd()+rnd(),tAlive=NS+code+"/alive",tIn=NS+code+"/h",tAll=NS+code+"/all",tMe=NS+code+"/c/"+id;
   const bye=JSON.stringify({f:id,m:{t:"_bye"}});
   return new Promise((res,rej)=>{
-    let won=null,fin=false,closed=false,api=null;
-    const bs=BROKERS.map(url=>({url,st:"conn",mq:null,t:0,hid:""}));
+    let won=null,fin=false,closed=false,api=null,maxOn=0,online=null;
+    const bs=BROKERS.map(url=>({url,st:"conn",mq:null,t:0,hid:"",pres:""}));
     const kill=except=>bs.forEach(b=>{clearTimeout(b.t);if(b!==except&&b.mq)b.mq.close(true)});
     const finish=type=>{if(fin||won)return;fin=true;kill(null);rej(netErr(type))};
     const settle=()=>{
@@ -746,6 +794,20 @@ function joinNet(code,h){
         if(b===won)lost(b);
         else if(!won&&!fin&&b.st!=="failed"&&b.st!=="none"){b.st="failed";settle()}
       }});
+    // присутствие учителя: учитываем только сообщения не старее уже виденной «эпохи»
+    function pres(p){
+      if(p==="2"){if(!closed){closed=true;h.onclosed&&h.onclosed()}return}
+      const m=/^([01]):(\d+)/.exec(p||"");if(!m)return;
+      const e=+m[2];
+      if(m[1]==="0"){
+        if(e<maxOn)return;
+        const fresh=e>maxOn,was=online;maxOn=e;online=true;
+        if(was!==true||fresh)h.onpresence&&h.onpresence(true,was===false||(fresh&&was===true));
+      }else if(e>=maxOn){
+        maxOn=e;
+        if(online!==false){online=false;h.onpresence&&h.onpresence(false,false)}
+      }
+    }
     function onm(b,t,p){
       if(won&&b!==won)return;
       if(t===tAlive){
@@ -757,8 +819,9 @@ function joinNet(code,h){
         return;
       }
       if(b.hid&&t===NS+"gone/"+b.hid){
-        if(b.st==="verify"){b.st="none";settle()}
-        else if(won===b&&!closed)h.onlost&&h.onlost("gone");
+        b.pres=p;
+        if(b.st==="verify"){if(p==="2"){b.st="none";settle()}}
+        else if(won===b)pres(p);
         return;
       }
       if(won===b&&(t===tAll||t===tMe)){let m;try{m=JSON.parse(p)}catch(e){return}h.onmsg(m)}
@@ -773,6 +836,8 @@ function joinNet(code,h){
         close(){if(closed)return;closed=true;try{api.send({t:"_bye"})}catch(e){}try{won.mq.close(true)}catch(e){}}
       };
       res(api);
+      if(b.pres)pres(b.pres);
+      setInterval(()=>{if(closed||online!==false||!won.hid)return;if(won.mq&&won.mq.open)won.mq.sub(NS+"gone/"+won.hid)},4000);
     }
     async function lost(b){
       if(b!==won||closed)return;
@@ -829,12 +894,17 @@ function netLater(tok,ms,f){const t=setTimeout(()=>{if(tok===gen)f()},ms);timers
 function resetNet(){
   gen++;loadOff();
   timers.forEach(clearTimeout);timers=[];
-  try{hnet&&hnet.close()}catch(e){}
+  try{hnet&&hnet.close(!hnet.resumed&&!hnet.opened)}catch(e){}
   try{link&&link.close()}catch(e){}
   hnet=null;link=null;isHost=false;
   $("create").disabled=false;$("join").disabled=false;
 }
-addEventListener("pagehide",()=>{try{hnet&&hnet.close()}catch(e){}try{link&&link.close()}catch(e){}});
+addEventListener("pagehide",()=>{
+  // учитель вышел: комната остаётся, состояние сохранено; ученик вышел: очки остаются у учителя
+  try{if(isHost&&hnet){persist(true);hnet.close(false)}}catch(e){}
+  try{link&&link.close()}catch(e){}
+});
+addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 
 function fail(e){
   const t=(e&&e.type)||"unknown",code=$("code").value.trim();
@@ -842,6 +912,8 @@ function fail(e){
   let m;
   if(t==="peer-unavailable")
     m="Комната "+code+" не найдена. Проверь код. Учитель должен создать игру первым и не закрывать вкладку.";
+  else if(t==="busy")
+    m="Эта комната уже открыта в другой вкладке (или только что закрылась). Подожди минуту и нажми «Вернуться» ещё раз.";
   else if(t==="timeout-link")
     m="Комната найдена, но учитель не ответил. Проверь, что его вкладка открыта, и попробуй ещё раз.";
   else if(t==="network"||t==="timeout-server")
@@ -852,45 +924,145 @@ function fail(e){
   $("status").textContent=m+" (код: "+t+")";
 }
 
+/* --- сохранение комнаты: учитель и ученики могут вернуться после вылета --- */
+const HKEY="pyduel-host",PKEY="pyduel-player",TTL=12*3600e3;
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let gameTopics=[],banned=[],resumeNote="",saveT=0;
+const gapMs=()=>Math.max(3,Math.min(120,Math.round(+$("gap").value)||10))*1000;
+$("gap").onchange=()=>{$("gap").value=gapMs()/1000;persist()};
+
+function snapshot(){
+  const ps={};
+  for(const [id,p] of Object.entries(players))ps[id]={name:p.name,av:p.av,score:p.score};
+  return {v:1,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
+    ui:{iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,
+        sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
+}
+function persist(now){
+  if(!isHost||!hnet||!hnet.code)return;
+  clearTimeout(saveT);
+  const go=()=>ls.set(HKEY,snapshot());
+  if(now)go();else saveT=setTimeout(go,300);
+}
+function resetGame(){players={};history=[];round=-1;live=false;deck=[];banned=[];gameTopics=[];resumeNote="";H=null}
+function restoreHost(s){
+  resetGame();
+  gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
+  const u=s.ui||{};
+  $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;
+  document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
+  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:p.score,off:id!=="host"};
+  if(!players.host)players.host={name:myName(),av:avatar,score:0};
+  round=typeof s.round==="number"?s.round:-1;
+  if(round>=0){deck=TASKS.filter(t=>gameTopics.includes(t.g));if(!deck.length||round>=deck.length)round=-1}
+  // раунд, который шёл в момент вылета, начнём заново: баллы за него ещё не начислялись
+  if(s.live){if(round>=0)round--;resumeNote="Учитель вернулся. Прерванный раунд сыграем заново."}
+}
+function afterRestore(){
+  lockTopics(round>=0&&round<deck.length-1);
+  $("next").disabled=false;$("stop").disabled=true;
+  $("next").textContent=round<0?"Начать раунд":round===deck.length-1?"Играть сначала":"Следующий раунд";
+  renderStats();
+}
+function renderResume(){
+  const h=ls.get(HKEY),p=ls.get(PKEY),fresh=x=>x&&x.code&&Date.now()-x.ts<TTL;
+  if(h&&!fresh(h))ls.del(HKEY);
+  if(p&&!fresh(p))ls.del(PKEY);
+  $("resumeHostBox").hidden=!fresh(h);
+  if(fresh(h))$("resumeHost").textContent="↩ Вернуться в комнату "+h.code+" (учитель)";
+  $("resumePlayerBox").hidden=!fresh(p);
+  if(fresh(p))$("resumePlayer").textContent="↩ Вернуться в комнату "+p.code+" как «"+p.name+"»";
+}
+
 /* --- учитель --- */
 const byeT={};
+function roundMsg(id){
+  const o={t:"round",round,total:deck.length,task:publicTask(H.t),opts:H.opts,play:$("iplay").checked};
+  const p=id&&players[id];
+  if(p){o.after=Math.max(0,Date.now()-(H.open-10000));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true}
+  return o;
+}
+// вернувшемуся игроку отправляем то, что он пропустил
+function sync(id){
+  const p=players[id];if(!p||!hnet)return;
+  if(live&&H&&!p.late)hnet.send(id,roundMsg(id));
+  else if(!live&&resumeNote)hnet.send(id,{t:"end",last:false,next:false,gap:0,sol:"",text:resumeNote});
+}
 function hostIn(id,m){
   clearTimeout(byeT[id]);delete byeT[id];
   if(!m||typeof m!=="object")return;
-  if(m.t==="_back"){if(players[id])board();else hnet&&hnet.send(id,{t:"_rehello"});return}
-  if(!players[id]&&m.t!=="hello"){hnet&&hnet.send(id,{t:"_rehello"});return}
+  if(banned.includes(id)){hnet&&hnet.send(id,{t:"kick"});return}
+  const p=players[id];
+  if(p&&p.off){p.off=false;board()}
+  if(m.t==="_back"){if(p)sync(id);else hnet&&hnet.send(id,{t:"_rehello"});return}
+  if(!p&&m.t!=="hello"){hnet&&hnet.send(id,{t:"_rehello"});return}
   onHost(id,m);
 }
 function hostBye(id){
-  // даём 15 секунд на переподключение, прежде чем убрать игрока
+  // игрок вышел или пропал: очки остаются, плитка тускнеет; вернуться можно в любой момент
   clearTimeout(byeT[id]);
-  byeT[id]=setTimeout(()=>{delete byeT[id];if(players[id]){delete players[id];board();checkAll()}},15000);
+  byeT[id]=setTimeout(()=>{delete byeT[id];const p=players[id];if(p&&!p.off){p.off=true;board();checkAll()}},6000);
 }
-$("create").onclick=async()=>{
+function kick(id,name){
+  if(!confirm("Исключить «"+name+"» из комнаты? Вернуться в неё он не сможет."))return;
+  reply(id,{t:"kick"});
+  if(!banned.includes(id))banned.push(id);
+  delete players[id];board();checkAll();
+}
+async function startHost(res){
   resetNet();
   isHost=true;
   $("create").disabled=true;$("join").disabled=true;
   const tok=gen;
-  loading(1,"Создаю комнату…","Подключаюсь к серверам связи");
+  loading(1,res?"Возвращаюсь в комнату "+res.code+"…":"Создаю комнату…","Подключаюсь к серверам связи");
   netLater(tok,35000,()=>fail({type:"timeout-server"}));
+  if(res)restoreHost(res);else resetGame();
   try{
-    const n=hnet=hostNet({onmsg:hostIn,onbye:hostBye});
+    const n=hnet=hostNet({onmsg:hostIn,onbye:hostBye},res&&{code:res.code,hid:res.hid});
+    n.resumed=!!res;
     await n.start();
-    if(tok!==gen){n.close();return}
-    loadOff();timers.forEach(clearTimeout);timers=[];
+    if(tok!==gen){n.close(!res);return}
+    n.opened=true;loadOff();timers.forEach(clearTimeout);timers=[];
     $("login").hidden=true;$("host").hidden=false;$("arena").hidden=false;$("pause").hidden=false;
     $("room").textContent=n.code;
-    players.host={name:myName(),av:avatar,score:0};board();
+    if(!res)players.host={name:myName(),av:avatar,score:0};
+    else afterRestore();
+    board();persist(true);
+    if(res&&resumeNote)n.all({t:"end",last:false,next:false,gap:0,sol:"",text:resumeNote});
   }catch(e){if(tok===gen)fail(e)}
+}
+$("create").onclick=()=>{
+  const old=ls.get(HKEY);
+  if(old&&old.code&&Date.now()-old.ts<TTL&&!confirm("Есть незавершённая комната "+old.code+". Создать новую? Старая будет забыта."))return;
+  ls.del(HKEY);startHost(null);
+};
+$("resumeHost").onclick=()=>{const s=ls.get(HKEY);if(s)startHost(s)};
+$("forgetHost").onclick=()=>{if(confirm("Забыть комнату? Вернуться в неё будет нельзя.")){ls.del(HKEY);renderResume()}};
+$("closeRoom").onclick=()=>{
+  if(!confirm("Закрыть комнату для всех? Игра и очки будут удалены."))return;
+  const n=hnet;ls.del(HKEY);
+  if(n){n.all({t:"closed"});hnet=null;setTimeout(()=>{n.close(true);location.reload()},250)}else location.reload();
 };
 
 /* --- ученик --- */
-$("join").onclick=async()=>{
-  const code=$("code").value.trim();
-  if(!/^\d{4}$/.test(code)){$("status").className="bad";$("status").textContent="Введи код комнаты: 4 цифры.";return}
+function leaveRoom(msg,kickedFrom){
+  // исключённый запоминает свой id: при повторном входе учитель снова его отклонит
+  const myId=link&&link.id;
+  if(kickedFrom&&myId)ls.set("pyduel-kicked-"+kickedFrom,myId);
+  ls.del(PKEY);clearInterval(tick);clearTimeout(watch);
+  resetNet();
+  ["arena","game","final"].forEach(i=>$(i).hidden=true);
+  $("banner").hidden=true;$("login").hidden=false;
+  list=[];round=-1;task=undefined;done=true;
+  renderResume();
+  $("status").className="bad";$("status").textContent=msg;
+}
+async function doJoin(code){
   resetNet();
   $("create").disabled=true;$("join").disabled=true;
-  const tok=gen;
+  const tok=gen,prev=ls.get(PKEY);
   let entered=false,iv=null;
   loading(1,"Подключаюсь…","Связываюсь с серверами связи");
   const enter=()=>{
@@ -899,6 +1071,7 @@ $("join").onclick=async()=>{
     $("login").hidden=true;$("arena").hidden=false;
     $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
     $("q").textContent="Ты в игре! Ждём начала раунда.";
+    ls.set(PKEY,{code,id:link.id,name:myName(),av:avatar,ts:Date.now()});
   };
   const hello=()=>link&&link.send({t:"hello",name:myName(),av:avatar});
   try{
@@ -912,11 +1085,20 @@ $("join").onclick=async()=>{
       onmsg:m=>{
         if(tok!==gen||!m||typeof m!=="object")return;
         if(m.t==="_rehello"){hello();return}
+        if(m.t==="kick"){leaveRoom("Учитель исключил тебя из комнаты.",code);return}
+        if(m.t==="closed"){leaveRoom("Учитель закрыл комнату.");return}
         if(!entered&&m.t==="board")enter();
         onClient(m);
       },
-      onlost:()=>{if(tok===gen&&entered)$("msg").textContent="Связь с учителем потеряна. Обнови страницу."}
-    });
+      onpresence:(on,rejoin)=>{
+        if(tok!==gen)return;
+        $("banner").hidden=on||!entered;
+        $("banner").textContent="⚠ Учитель вышел из комнаты. Ждём его возвращения: твои очки сохранены.";
+        if(on&&rejoin&&entered&&link)link.send({t:"_back"});
+      },
+      onclosed:()=>{if(tok===gen)leaveRoom("Учитель закрыл комнату.")},
+      onlost:()=>{if(tok===gen&&entered)$("msg").textContent="Связь потеряна. Обнови страницу и нажми «Вернуться в комнату»."}
+    },{id:ls.get("pyduel-kicked-"+code)||(prev&&prev.code===code?prev.id:undefined)});
     if(tok!==gen){api.close();return}
     link=api;
     loading(3,"Захожу в игру…","Комната найдена, жду ответа учителя");
@@ -924,15 +1106,31 @@ $("join").onclick=async()=>{
     iv=setInterval(()=>{if(tok!==gen||entered)clearInterval(iv);else hello()},2500);
     netLater(tok,12000,()=>{if(!entered)fail({type:"timeout-link"})});
   }catch(e){if(tok===gen)fail(e)}
+}
+$("join").onclick=()=>{
+  const code=$("code").value.trim();
+  if(!/^\d{4}$/.test(code)){$("status").className="bad";$("status").textContent="Введи код комнаты: 4 цифры.";return}
+  doJoin(code);
 };
+$("resumePlayer").onclick=()=>{
+  const s=ls.get(PKEY);if(!s)return;
+  $("name").value=s.name;pick(s.av,null);$("code").value=s.code;doJoin(s.code);
+};
+$("forgetPlayer").onclick=()=>{ls.del(PKEY);renderResume()};
+renderResume();
 $("lcancel").onclick=()=>{resetNet();$("status").className="";$("status").textContent="Подключение отменено."};
 
 function all(m){if(hnet)hnet.all(m);onClient(m)}
 function send(m){isHost?onHost("host",m):link.send(m)}
 function reply(id,m){if(id==="host")onClient(m);else if(hnet)hnet.send(id,m)}
 function board(){
-  // ученикам уходят только имя, аватарка и счёт, служебные данные игроков остаются у учителя
-  if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score).map(p=>({name:p.name,av:p.av,score:p.score}))});
+  if(!isHost)return;
+  // ученикам уходят только имя, аватарка, счёт и «в сети» (без служебных id), учителю ещё id для кнопки «исключить»
+  const full=Object.entries(players).sort((a,b)=>b[1].score-a[1].score)
+    .map(([id,p])=>({id,name:p.name,av:p.av,score:p.score,off:!!p.off}));
+  if(hnet)hnet.all({t:"board",list:full.map(({id,...r})=>r)});
+  onClient({t:"board",list:full});
+  persist();
 }
 
 // Что видит ученик: условие, заготовка и ввод. Ответы, проверки и решения остаются только у учителя.
@@ -971,8 +1169,16 @@ function onHost(id,m){
   if(!m||typeof m!=="object")return;
   if(m.t==="hello"){
     // кто зашёл посреди раунда, начнёт играть со следующего и не задерживает окончание этого
-    if(!players[id])players[id]={name:String(m.name||"Игрок").slice(0,16),av:String(m.av).slice(0,20000),score:0,late:live};
-    board();return;
+    const nm=String(m.name||"Игрок").slice(0,16),av=String(m.av||"🐍").slice(0,20000);
+    if(!players[id]){
+      // тот же ученик с другого устройства: забирает очки «выбывшего» игрока с таким же именем
+      const old=Object.entries(players).find(([k,q])=>k!=="host"&&q.off&&q.name.toLowerCase()===nm.toLowerCase());
+      if(old){players[id]=old[1];delete players[old[0]]}
+      else if(Object.keys(players).length>=60)return;
+      else players[id]={name:nm,av,score:0,late:live};
+    }
+    const p0=players[id];p0.name=nm;p0.av=av;p0.off=false;
+    board();sync(id);return;
   }
   if(m.t!=="ans")return;
   const p=players[id],now=Date.now();
@@ -1007,7 +1213,7 @@ function onHost(id,m){
   });
 }
 function checkAll(){
-  const active=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked));
+  const active=Object.entries(players).filter(([id,p])=>!p.late&&!p.off&&(id!=="host"||$("iplay").checked));
   if(live&&active.length&&active.every(([,p])=>p.res!==undefined))finish();
 }
 function startRound(){
@@ -1019,16 +1225,17 @@ function startRound(){
     const d=TASKS.filter(t=>on.includes(t.g));
     if(!d.length){$("hostmsg").textContent="Отметь хотя бы одну тему.";return}
     $("hostmsg").textContent="";
-    deck=d;history=[];renderStats();lockTopics(true);
+    deck=d;gameTopics=on;history=[];renderStats();lockTopics(true);
     round=-1;Object.values(players).forEach(p=>p.score=0);board();
   }
   round++;
   const t=deck[round];
-  Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0});
+  resumeNote="";
+  Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
   const opts=t.o&&shuffle(t.o),now=Date.now();
   H={t,opts,open:now+10000};
-  all({t:"round",round,total:deck.length,task:publicTask(t),opts,play:$("iplay").checked});
+  all(roundMsg());persist();
   later(finish,(11+limitOf(t))*1000);
 }
 $("next").onclick=startRound;
@@ -1068,7 +1275,7 @@ function finish(force){
   const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
   const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong||0);p.score+=n;return p.name+": +"+n});
-  const act=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
+  const act=Object.entries(players).filter(([id,p])=>!p.late&&(!p.off||p.res!==undefined)&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
   const okP=act.filter(p=>p.res!==undefined);
   history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
     avg:okP.length?okP.reduce((a,p)=>a+p.res,0)/okP.length:null,miss:act.filter(p=>p.res===undefined).map(p=>p.name)});
@@ -1076,9 +1283,9 @@ function finish(force){
   if(last)$("statbox").open=true;
   board();
   const next=!last&&$("auto").checked;
-  all({t:"end",last,next,sol:t.a?"# Образцовое решение\n"+t.a:"",
+  all({t:"end",last,next,gap:gapMs(),sol:t.a?"# Образцовое решение\n"+t.a:"",
     text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")+(t.w?"\nПочему так: "+t.w:"")});
-  if(next)later(startRound,10000);
+  if(next)later(startRound,gapMs());
   $("next").disabled=paused;$("stop").disabled=true;
   $("next").textContent=last?"Играть сначала":"Следующий раунд";
   if(last)lockTopics(false);
@@ -1111,14 +1318,16 @@ function onClient(m){
     if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
     if(m.next){
       $("phase").textContent="Раунд окончен. Скоро следующий";
-      nextAt=performance.now()+10000;
-      tick=setInterval(()=>{if(!paused)bar((nextAt-performance.now())/10000,"var(--blue)")},100);
+      const gp=m.gap||10000;
+      nextAt=performance.now()+gp;
+      tick=setInterval(()=>{if(!paused)bar((nextAt-performance.now())/gp,"var(--blue)")},100);
     }
   }
   if(m.t!=="round")return;
+  if(m.after!==undefined&&m.round===round&&task)return;   // повтор для вернувшегося игрока: раунд у него уже открыт
   round=m.round;task=m.task;done=isHost&&!m.play;
   $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
-  $("final").hidden=true;wrong=0;
+  $("final").hidden=true;wrong=m.wrong||0;
   $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
   $("snippet").hidden=false;$("snippet").textContent=task.snippet;
   $("editor").hidden=task.choice;
@@ -1137,7 +1346,7 @@ function onClient(m){
     };
     return b;
   }));
-  startAt=performance.now()+10000;
+  startAt=performance.now()+10000-(m.after||0);
   lock(true);
   clearInterval(tick);
   let open=false;
@@ -1151,6 +1360,7 @@ function onClient(m){
     if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло"}
   };
   step2();tick=setInterval(()=>{if(!paused)step2()},100);
+  if(m.solved)solved();
 }
 // Верный ответ подтвердил учитель. Здесь только меняется экран, баллы считает хост.
 function solved(){
