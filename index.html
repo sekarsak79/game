@@ -11,7 +11,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#111a30;--card:#1b2745;--ink:#eef2fb;--blue:#6ea4ee;--ok:#55d08c;--bad:#ff8277}}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,sans-serif}
 main{max-width:1300px;margin:auto;padding:16px}
-h1{font-size:2.2rem;margin:8px 0;border-bottom:8px solid var(--yellow)}
+h1{font-size:2.2rem;margin:8px 0}
 section{background:var(--card);padding:16px;border-radius:10px;margin:12px 0}
 [hidden]{display:none!important}
 input,button,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid var(--blue);border-radius:8px;padding:10px;box-sizing:border-box}
@@ -69,11 +69,45 @@ td{padding:4px 14px 4px 0}
 #lcancel{margin-top:8px;padding:4px 14px}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 @media(max-width:700px){#arena{grid-template-columns:1fr}#players{position:static}}
+/* ===== Новый год ===== */
+#file{max-width:100%}
+#top{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:8px solid var(--yellow);margin:8px 0}
+#top h1{flex:1 1 auto;min-width:0;margin:0;border:0}
+#nyBox{display:flex;gap:6px;align-items:center;margin:0 0 8px}
+#ny{padding:6px 12px}
+#nyMute{padding:6px 10px}
+#ny[aria-pressed=true]{background:#d62839;border-color:#d62839;color:#fff}
+body.ny{--bg:#0f1f3d;--card:#1a2b50;--ink:#f1f5ff;--blue:#7fb3ff;--ok:#55d08c;--bad:#ff8c82;color-scheme:dark;
+  background-color:#0f1f3d;
+  background-image:radial-gradient(1.5px 1.5px at 30px 40px,#fffa,#0000),radial-gradient(1px 1px at 120px 90px,#fff8,#0000),radial-gradient(2px 2px at 190px 20px,#fffc,#0000),radial-gradient(1px 1px at 70px 150px,#fff7,#0000),linear-gradient(#0a1731,#14305c 55%,#1c4170);
+  background-size:220px 200px,220px 200px,220px 200px,220px 200px,auto;
+  background-attachment:scroll,scroll,scroll,scroll,fixed}
+body.ny main{padding-top:46px;padding-bottom:84px}
+body.ny #top{border-bottom:0;padding-bottom:12px;background:repeating-linear-gradient(135deg,#d62839 0 14px,#fff 14px 28px) bottom/100% 8px no-repeat}
+body.ny h1{text-shadow:0 0 14px #7fb3ff88}
+body.ny h1::after{content:" 🎄"}
+body.ny button.main,body.ny #avs .sel{background:#d62839;border-color:#d62839;color:#fff}
+body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
+#nyFx{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+#nySnow{position:absolute;inset:0;width:100%;height:100%}
+#nyGarland{position:absolute;left:0;top:0;width:100%}
+#nyDrift{position:absolute;left:0;bottom:0;width:100%;height:72px;filter:drop-shadow(0 -3px 8px #0005)}
+#nyDrift svg,#nyGarland svg{display:block}
+.nyb{animation:nytw 1.8s ease-in-out infinite alternate;filter:drop-shadow(0 0 4px currentColor)}
+@keyframes nytw{from{opacity:.5}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.nyb{animation:none}}
+@media print{#nyFx{display:none}}
 </style>
 </head>
 <body>
 <main>
-<h1>Питон-дуэль</h1>
+<header id="top">
+  <h1>Питон-дуэль</h1>
+  <div id="nyBox">
+    <button id="ny" type="button" aria-pressed="false" title="Включить новогоднее настроение">🎄 Новый год</button>
+    <button id="nyMute" type="button" aria-pressed="false" hidden>🔇</button>
+  </div>
+</header>
 <section id="login">
   <p><input id="name" placeholder="Твоё имя" maxlength="16"></p>
   <p>Выбери аватарку:</p>
@@ -791,7 +825,7 @@ function paint(){
     :"Прошло: "+all+" с";
 }
 function loadOff(){clearInterval(loadTimer);loadTimer=null;t0=0;$("load").hidden=true}
-function later(tok,ms,f){const t=setTimeout(()=>{if(tok===gen)f()},ms);timers.push(t);return t}
+function netLater(tok,ms,f){const t=setTimeout(()=>{if(tok===gen)f()},ms);timers.push(t);return t}
 function resetNet(){
   gen++;loadOff();
   timers.forEach(clearTimeout);timers=[];
@@ -838,7 +872,7 @@ $("create").onclick=async()=>{
   $("create").disabled=true;$("join").disabled=true;
   const tok=gen;
   loading(1,"Создаю комнату…","Подключаюсь к серверам связи");
-  later(tok,35000,()=>fail({type:"timeout-server"}));
+  netLater(tok,35000,()=>fail({type:"timeout-server"}));
   try{
     const n=hnet=hostNet({onmsg:hostIn,onbye:hostBye});
     await n.start();
@@ -888,7 +922,7 @@ $("join").onclick=async()=>{
     loading(3,"Захожу в игру…","Комната найдена, жду ответа учителя");
     hello();
     iv=setInterval(()=>{if(tok!==gen||entered)clearInterval(iv);else hello()},2500);
-    later(tok,12000,()=>{if(!entered)fail({type:"timeout-link"})});
+    netLater(tok,12000,()=>{if(!entered)fail({type:"timeout-link"})});
   }catch(e){if(tok===gen)fail(e)}
 };
 $("lcancel").onclick=()=>{resetNet();$("status").className="";$("status").textContent="Подключение отменено."};
@@ -1127,6 +1161,207 @@ function lock(v){
   document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
   cm.setOption("readOnly",v?"nocursor":false);
 }
+</script>
+<script>
+/* ===== Новый год: снег, гирлянды, сугробы и музыка (всё рисуется кодом, ничего не скачивается) ===== */
+(function(){
+"use strict";
+const KEY="pyduel-ny",COLORS=["#ff4d4d","#ffd43b","#4dd964","#4da6ff","#ff7ad9"];
+const $=id=>document.getElementById(id);
+const btn=$("ny"),mute=$("nyMute");
+if(!btn||!mute)return;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let on=false,musicOn=false,fx=null,cv=null,g2=null,raf=0,flakes=[],W=0,H=0,dpr=1,last=0,resizeT=0,lastW=0;
+
+/* --- снег --- */
+function flake(init){
+  const r=1+Math.pow(Math.random(),2.2)*3.4;
+  return {x:Math.random()*W,y:init?Math.random()*H:-10-Math.random()*40,r,vy:(18+r*13)*(reduce?.5:1),
+    ph:Math.random()*6.28,sw:.4+Math.random()*.9,amp:reduce?0:8+Math.random()*16,a:Math.min(1,.5+r/8)};
+}
+function mkFlakes(){
+  const n=Math.round(Math.min(170,Math.max(40,W*H/9500))*(reduce?.45:1));
+  flakes=Array.from({length:n},()=>flake(true));
+}
+function frame(t){
+  raf=requestAnimationFrame(frame);
+  const dt=Math.min(.05,(t-last)/1000||.016);last=t;
+  g2.clearRect(0,0,W,H);
+  const wind=reduce?0:Math.sin(t/4000)*14;
+  g2.fillStyle="#fff";g2.strokeStyle="#fff";g2.lineWidth=1.1;
+  for(const f of flakes){
+    f.y+=f.vy*dt;f.ph+=f.sw*dt;
+    f.x+=(Math.cos(f.ph)*f.amp*.5+wind*(f.r/3))*dt;
+    if(f.x<-20)f.x=W+10;else if(f.x>W+20)f.x=-10;
+    if(f.y>H+8){const n=flake(false);f.y=n.y;f.r=n.r;f.vy=n.vy;f.a=n.a;f.x=Math.random()*W}
+    g2.globalAlpha=f.a;
+    if(f.r>3.1){ // крупная снежинка с лучами
+      g2.save();g2.translate(f.x,f.y);g2.rotate(f.ph*.6);g2.beginPath();
+      const L=f.r*1.9;
+      for(let k=0;k<3;k++){const a=k*Math.PI/3;g2.moveTo(Math.cos(a)*L,Math.sin(a)*L);g2.lineTo(-Math.cos(a)*L,-Math.sin(a)*L)}
+      g2.stroke();g2.restore();
+    }else{g2.beginPath();g2.arc(f.x,f.y,f.r,0,6.283);g2.fill()}
+  }
+  g2.globalAlpha=1;
+}
+function sizeCanvas(){
+  W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  g2.setTransform(dpr,0,0,dpr,0,0);
+}
+
+/* --- гирлянда --- */
+function buildGarland(){
+  const g=$("nyGarland"),seg=W<600?130:190,n=Math.ceil(W/seg),sw=W/n,depth=W<600?20:28,h=depth+30;
+  let wire="",bulbs="",k=0;
+  for(let i=0;i<n;i++){
+    const x0=i*sw,x1=x0+sw,cx=(x0+x1)/2,y0=2,cy=depth*2+2;
+    wire+="M"+x0.toFixed(1)+" "+y0+"Q"+cx.toFixed(1)+" "+cy+" "+x1.toFixed(1)+" "+y0;
+    const m=Math.max(3,Math.round(sw/36));
+    for(let j=0;j<m;j++){
+      const t=(j+.5)/m,u=1-t,x=u*u*x0+2*u*t*cx+t*t*x1,y=u*u*y0+2*u*t*cy+t*t*y0,c=COLORS[k%COLORS.length];
+      bulbs+='<g class="nyb" style="color:'+c+';animation-delay:'+((k*.37)%1.8).toFixed(2)+'s" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+')">'+
+        '<rect x="-2.2" y="-1" width="4.4" height="6" rx="1" fill="#1d3b2a"/>'+
+        '<ellipse cx="0" cy="11" rx="4.6" ry="6.6" fill="'+c+'"/>'+
+        '<ellipse cx="-1.5" cy="8.5" rx="1.2" ry="2" fill="#fff" opacity=".55"/></g>';
+      k++;
+    }
+  }
+  g.style.height=h+"px";
+  g.innerHTML='<svg width="'+W+'" height="'+h+'" viewBox="0 0 '+W+" "+h+'" xmlns="http://www.w3.org/2000/svg">'+
+    '<path d="'+wire+'" fill="none" stroke="#2f8f5b" stroke-width="2.4"/>'+bulbs+"</svg>";
+}
+
+/* --- сугробы --- */
+const prng=s=>{const x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+function drift(base,amp,step,seed,fill,h){
+  let x=0,i=0,p="M0 "+h+"V"+base;
+  while(x<W){
+    const w=step*(.8+.5*prng(seed+i)),nx=x+w,cy=base-amp*(.5+prng(seed+i+50));
+    p+="Q"+(x+w/2).toFixed(0)+" "+cy.toFixed(0)+" "+nx.toFixed(0)+" "+base;x=nx;i++;
+  }
+  return '<path d="'+p+'V'+h+'Z" fill="'+fill+'"/>';
+}
+function buildDrift(){
+  const h=72,s=W<600?90:150;
+  $("nyDrift").innerHTML='<svg width="'+W+'" height="'+h+'" viewBox="0 0 '+W+" "+h+'" xmlns="http://www.w3.org/2000/svg">'+
+    drift(46,26,s*1.3,3,"#b9cdf0",h)+drift(56,22,s,11,"#e4edfc",h)+drift(64,16,s*.7,29,"#ffffff",h)+"</svg>";
+}
+
+function build(){
+  sizeCanvas();mkFlakes();buildGarland();buildDrift();lastW=W;
+}
+function onResize(){
+  clearTimeout(resizeT);
+  resizeT=setTimeout(()=>{
+    if(!on)return;
+    if(innerWidth!==lastW){build()}else{sizeCanvas()}
+  },200);
+}
+
+/* --- музыка: «Jingle Bells» (народная мелодия), играет Web Audio --- */
+const B=.42; // длительность доли, сек
+const MEL=[[76,1],[76,1],[76,2],[76,1],[76,1],[76,2],[76,1],[79,1],[72,1.5],[74,.5],[76,4],
+  [77,1],[77,1],[77,1.5],[77,.5],[77,1],[76,1],[76,1],[76,.5],[76,.5],[76,1],[74,1],[74,1],[76,1]];
+const ENDS=[[[74,2],[79,2]],[[74,2],[72,2]]];
+const CH={C:[48,60,64,67],F:[41,60,65,69],G:[43,59,62,67]};
+const PROG=["C","C","C","C","F","F","C","G"];
+let ac=null,master=null,noise=null,pumpT=0,nextT=0,loopN=0;
+const hz=n=>440*Math.pow(2,(n-69)/12);
+function bell(f,t,d){
+  [[1,.9],[2.76,.28],[5.4,.1]].forEach(([m,a])=>{
+    const o=ac.createOscillator(),g=ac.createGain(),end=t+Math.max(d*1.2,.5);
+    o.type="sine";o.frequency.value=f*m;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a*.5,t+.006);g.gain.exponentialRampToValueAtTime(.0008,end);
+    o.connect(g);g.connect(master);o.start(t);o.stop(end+.05);
+  });
+}
+function tone(f,t,d,type,a){
+  const o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+d);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.05);
+}
+function jingle(t){
+  const s=ac.createBufferSource(),hp=ac.createBiquadFilter(),g=ac.createGain();
+  s.buffer=noise;hp.type="highpass";hp.frequency.value=5500;
+  g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.07);
+  s.connect(hp);hp.connect(g);g.connect(master);s.start(t);s.stop(t+.1);
+}
+function schedule(t0,variant){
+  let t=t0;
+  MEL.concat(ENDS[variant]).forEach(([n,b])=>{bell(hz(n),t,b*B);t+=b*B});
+  for(let bar=0;bar<8;bar++)for(let beat=0;beat<4;beat++){
+    const tt=t0+(bar*4+beat)*B,name=(bar===7&&variant===1&&beat>=2)?"C":PROG[bar],c=CH[name];
+    if(beat%2===0)tone(hz(c[0]),tt,.5,"triangle",.32);
+    else c.slice(1).forEach(n=>tone(hz(n),tt,.25,"triangle",.07));
+    jingle(tt);jingle(tt+B/2);
+  }
+  return t0+32*B+.6;
+}
+function pump(){if(!ac)return;while(nextT<ac.currentTime+14)nextT=schedule(nextT,loopN++%2)}
+function startMusic(){
+  if(ac)return;
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  try{
+    ac=new AC();
+    master=ac.createGain();master.gain.value=.2;
+    const comp=ac.createDynamicsCompressor();master.connect(comp);comp.connect(ac.destination);
+    noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);
+    const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    nextT=ac.currentTime+.15;loopN=0;pump();pumpT=setInterval(pump,1500);
+    if(ac.resume)ac.resume();
+  }catch(e){ac=null}
+}
+function stopMusic(){
+  clearInterval(pumpT);
+  const a=ac,m=master;ac=null;master=null;
+  if(!a)return;
+  try{m.gain.cancelScheduledValues(a.currentTime);m.gain.setValueAtTime(m.gain.value,a.currentTime);m.gain.linearRampToValueAtTime(0,a.currentTime+.15)}catch(e){}
+  setTimeout(()=>{try{a.close()}catch(e){}},250);
+}
+function setMusic(v,persist){
+  musicOn=v;
+  if(persist)store.set(KEY+"-music",v?"1":"0");
+  if(v&&on)startMusic();else stopMusic();
+  mute.textContent=v?"🔊":"🔇";
+  mute.setAttribute("aria-pressed",String(v));
+  mute.title=mute.ariaLabel=v?"Выключить музыку":"Включить музыку";
+}
+
+/* --- включение и выключение --- */
+function enable(byClick){
+  if(on)return;
+  on=true;
+  document.body.classList.add("ny");
+  fx=document.createElement("div");fx.id="nyFx";fx.setAttribute("aria-hidden","true");
+  fx.innerHTML='<canvas id="nySnow"></canvas><div id="nyGarland"></div><div id="nyDrift"></div>';
+  document.body.append(fx);
+  cv=$("nySnow");g2=cv.getContext("2d");
+  build();last=performance.now();raf=requestAnimationFrame(frame);
+  addEventListener("resize",onResize);
+  btn.setAttribute("aria-pressed","true");btn.textContent="🎄 Новый год: вкл";
+  mute.hidden=false;
+  store.set(KEY,"1");
+  // браузеры разрешают звук только после клика: при восстановлении страницы музыка ждёт нажатия на 🔇
+  setMusic(byClick&&store.get(KEY+"-music")!=="0",false);
+}
+function disable(){
+  if(!on)return;
+  on=false;
+  cancelAnimationFrame(raf);removeEventListener("resize",onResize);
+  document.body.classList.remove("ny");
+  fx&&fx.remove();fx=cv=g2=null;flakes=[];
+  stopMusic();musicOn=false;
+  btn.setAttribute("aria-pressed","false");btn.textContent="🎄 Новый год";
+  mute.hidden=true;
+  store.set(KEY,"0");
+}
+btn.onclick=()=>on?disable():enable(true);
+mute.onclick=()=>setMusic(!musicOn,true);
+if(store.get(KEY)==="1")enable(false);
+})();
 </script>
 </body>
 </html>
