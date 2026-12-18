@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Питон-дуэль</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css'">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/codemirror@5.65.16/theme/dracula.css'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
 <style>
 :root{--bg:#eef2fb;--card:#fff;--ink:#17213d;--blue:#3067b5;--yellow:#ffd43b;--ok:#17834a;--bad:#c0362c;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#111a30;--card:#1b2745;--ink:#eef2fb;--blue:#6ea4ee;--ok:#55d08c;--bad:#ff8277}}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,sans-serif}
 main{max-width:1300px;margin:auto;padding:16px}
-h1{font-size:2.2rem;margin:8px 0}
+h1{font-size:2.2rem;margin:8px 0;border-bottom:8px solid var(--yellow)}
 section{background:var(--card);padding:16px;border-radius:10px;margin:12px 0}
 [hidden]{display:none!important}
 input,button,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid var(--blue);border-radius:8px;padding:10px;box-sizing:border-box}
@@ -30,12 +30,6 @@ textarea{width:100%;min-height:130px}
 dialog{background:var(--card);color:var(--ink);border:3px solid var(--blue);border-radius:12px}
 #final tr:first-child{font-size:1.6rem;font-weight:800}
 #msg{font-weight:700;white-space:pre-wrap}
-fieldset{border:2px solid var(--blue);border-radius:8px;margin:10px 0}
-#topics label{display:inline-block;margin:2px 16px 2px 0}
-#hostmsg{color:var(--bad);font-weight:700;margin:4px 0}
-#stat{border-collapse:collapse;font-size:.9rem;margin:8px 0}
-#stat th{text-align:left;padding:4px 14px 4px 0;border-bottom:2px solid var(--blue)}
-summary{cursor:pointer;font-weight:700}
 td{padding:4px 14px 4px 0}
 #arena{display:grid;grid-template-columns:200px minmax(0,1fr) 60px;gap:16px;align-items:start}
 #players{display:flex;flex-wrap:wrap;gap:8px;align-content:start;position:sticky;top:8px}
@@ -46,68 +40,13 @@ td{padding:4px 14px 4px 0}
 #center{position:relative}
 #veil{position:absolute;inset:0;z-index:20;background:var(--card);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:800}
 .CodeMirror{height:260px;border-radius:8px;font-size:17px;margin-bottom:8px}
-/* консоль: вывод программы и поле ввода прямо в тексте, как в настоящем терминале */
-#term{background:#17213d;color:#fff;padding:12px;border-radius:8px;border-left:8px solid var(--yellow);min-height:70px;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:17px/1.5 ui-monospace,Consolas,monospace;tab-size:8;cursor:text}
-#term .err{color:#ff8277}
-#term .dim{color:#9aa7c7}
-#ti{font:inherit;color:#ffd43b;background:transparent;border:0;border-bottom:2px solid #ffd43b;border-radius:0;padding:0 2px;outline:0;field-sizing:content;min-width:8ch;max-width:100%}
-#status.bad{color:var(--bad);font-weight:700}
-#pystat{font-size:.85rem;opacity:.8;margin:4px 0}
-#load{display:flex;gap:14px;align-items:flex-start;border:2px solid var(--blue);border-radius:12px;padding:14px;margin:10px 0}
-#load[hidden]{display:none!important}
-.spin{flex:none;width:34px;height:34px;border:5px solid #8884;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-#lbody{flex:1;min-width:0}
-#ltitle{font-weight:800;font-size:1.1rem}
-#lsub{font-size:.9rem;opacity:.85;margin:2px 0 8px}
-#lsteps{display:flex;gap:6px;flex-wrap:wrap;font-size:.8rem;margin:0 0 8px}
-#lsteps span{padding:2px 10px;border-radius:999px;border:2px solid #8886;opacity:.55}
-#lsteps span.on{opacity:1;border-color:var(--yellow);background:var(--yellow);color:#17213d;font-weight:700}
-#lsteps span.ok{opacity:1;border-color:var(--ok);color:var(--ok)}
-#lfill{background:var(--blue)}
-#lhint{font-size:.85rem;color:var(--bad);margin:6px 0 0;min-height:1.2em}
-#lcancel{margin-top:8px;padding:4px 14px}
-@media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+#out{min-height:70px;max-height:200px;border-left:8px solid var(--yellow)}
 @media(max-width:700px){#arena{grid-template-columns:1fr}#players{position:static}}
-/* ===== Новый год ===== */
-#file{max-width:100%}
-#top{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:8px solid var(--yellow);margin:8px 0}
-#top h1{flex:1 1 auto;min-width:0;margin:0;border:0}
-#nyBox{display:flex;gap:6px;align-items:center;margin:0 0 8px}
-#ny{padding:6px 12px}
-#nyMute{padding:6px 10px}
-#ny[aria-pressed=true]{background:#d62839;border-color:#d62839;color:#fff}
-body.ny{--bg:#0f1f3d;--card:#1a2b50;--ink:#f1f5ff;--blue:#7fb3ff;--ok:#55d08c;--bad:#ff8c82;color-scheme:dark;
-  background-color:#0f1f3d;
-  background-image:radial-gradient(1.5px 1.5px at 30px 40px,#fffa,#0000),radial-gradient(1px 1px at 120px 90px,#fff8,#0000),radial-gradient(2px 2px at 190px 20px,#fffc,#0000),radial-gradient(1px 1px at 70px 150px,#fff7,#0000),linear-gradient(#0a1731,#14305c 55%,#1c4170);
-  background-size:220px 200px,220px 200px,220px 200px,220px 200px,auto;
-  background-attachment:scroll,scroll,scroll,scroll,fixed}
-body.ny main{padding-top:46px;padding-bottom:84px}
-body.ny #top{border-bottom:0;padding-bottom:12px;background:repeating-linear-gradient(135deg,#d62839 0 14px,#fff 14px 28px) bottom/100% 8px no-repeat}
-body.ny h1{text-shadow:0 0 14px #7fb3ff88}
-body.ny h1::after{content:" 🎄"}
-body.ny button.main,body.ny #avs .sel{background:#d62839;border-color:#d62839;color:#fff}
-body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
-#nyFx{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
-#nySnow{position:absolute;inset:0;width:100%;height:100%}
-#nyGarland{position:absolute;left:0;top:0;width:100%}
-#nyDrift{position:absolute;left:0;bottom:0;width:100%;height:72px;filter:drop-shadow(0 -3px 8px #0005)}
-#nyDrift svg,#nyGarland svg{display:block}
-.nyb{animation:nytw 1.8s ease-in-out infinite alternate;filter:drop-shadow(0 0 4px currentColor)}
-@keyframes nytw{from{opacity:.5}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.nyb{animation:none}}
-@media print{#nyFx{display:none}}
 </style>
 </head>
 <body>
 <main>
-<header id="top">
-  <h1>Питон-дуэль</h1>
-  <div id="nyBox">
-    <button id="ny" type="button" aria-pressed="false" title="Включить новогоднее настроение">🎄 Новый год</button>
-    <button id="nyMute" type="button" aria-pressed="false" hidden>🔇</button>
-  </div>
-</header>
+<h1>Питон-дуэль</h1>
 <section id="login">
   <p><input id="name" placeholder="Твоё имя" maxlength="16"></p>
   <p>Выбери аватарку:</p>
@@ -116,19 +55,7 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
   <p><button id="make">Сделать игру</button></p>
   <p><button class="main" id="create">Создать игру (учитель)</button></p>
   <p><input id="code" placeholder="Код комнаты" maxlength="4" inputmode="numeric"> <button id="join">Войти в игру</button></p>
-  <div id="load" hidden role="status" aria-live="polite">
-    <div class="spin" aria-hidden="true"></div>
-    <div id="lbody">
-      <div id="ltitle"></div>
-      <div id="lsub"></div>
-      <div id="lsteps"><span id="ls1">1. Сервер</span><span id="ls2">2. Комната</span><span id="ls3">3. Вход в игру</span></div>
-      <div class="bar"><i id="lfill"></i></div>
-      <div id="lhint"></div>
-      <button id="lcancel" type="button">Отмена</button>
-    </div>
-  </div>
   <p id="status"></p>
-  <p id="pystat">⏳ Python загружается…</p>
 </section>
 <dialog id="maker"><h2>Сделать игру</h2><p>Конструктор своих задач скоро появится.</p><button id="closeMaker">Закрыть</button></dialog>
 <div id="arena" hidden>
@@ -137,12 +64,9 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
 <div id="veil" hidden>⏸ Пауза</div>
 <section id="host" hidden>
   Код комнаты: <b id="room" style="font-size:2rem"></b>
-  <fieldset id="topics"><legend>Темы задач</legend></fieldset>
-  <p id="hostmsg"></p>
   <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
   <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через 10 секунд</label></p>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
-  <details id="statbox" hidden><summary>📊 Статистика по раундам</summary><table id="stat"></table><p>⚠ значит, что задачу решили меньше половины играющих.</p></details>
 </section>
 <section id="game" hidden>
   <p id="phase"></p>
@@ -154,254 +78,41 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
     <textarea id="src"></textarea>
     <button id="try">▶ Запустить</button> <button class="main" id="run">Отправить ответ (Ctrl+Enter)</button>
     <p id="given"></p>
-    <div id="term" aria-live="polite"><span id="tt"></span><span id="te"></span><input id="ti" hidden autocomplete="off" spellcheck="false" aria-label="Ввод для input()"></div>
+    <pre id="out"></pre>
   </div>
   <p id="msg"></p>
-  <pre id="sol" hidden></pre>
 </section>
 <section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 </div>
 <div><button id="pause" hidden title="Пауза">⏸</button></div>
 </div>
 </main>
-
-<!-- Python работает в отдельном потоке (Web Worker): бесконечный цикл не вешает страницу -->
-<script type="text/plain" id="workerSrc">
-const CDNS=["https://cdn.jsdelivr.net/pyodide/v0.26.4/full/","https://unpkg.com/pyodide@0.26.4/"];
-let base="",py;
-for(const b of CDNS){try{importScripts(b+"pyodide.js");base=b;break}catch(e){}}
-onmessage=async e=>{
-  const m=e.data;
-  if(m.init){
-    try{
-      if(!base)throw new Error("pyodide cdn unavailable");
-      py=await loadPyodide({indexURL:base});
-      await py.runPythonAsync(m.init);
-      postMessage({ready:true});
-    }catch(err){postMessage({fatal:String(err)})}
-    return;
-  }
-  try{
-    const s=py.globals.get("run")(m.code,JSON.stringify(m.inputs),m.seed);
-    postMessage({id:m.id,res:JSON.parse(s)});
-  }catch(err){
-    const text=String((err&&err.message)||err).trim().split("\n").pop();
-    postMessage({id:m.id,res:{out:"",term:"",need:false,err:text}});
-  }
-};
-</script>
-<script type="text/plain" id="pySrc">
-import sys, json, random, re, builtins
-
-class NeedInput(BaseException):
-    pass
-
-# Программа ученика запускается на компьютере учителя, поэтому ей нельзя трогать страницу.
-# Разрешены только безобидные учебные модули, остальные (js, pyodide и т. д.) закрыты.
-ALLOWED = {"math", "random", "string", "time", "datetime", "itertools", "collections", "statistics", "re", "functools", "decimal", "fractions", "operator", "copy", "json"}
-_real_import = builtins.__import__
-
-def safe_import(name, globals=None, locals=None, fromlist=(), level=0):
-    if level == 0 and name.split(".")[0] not in ALLOWED:
-        raise ImportError("модуль «%s» в этой игре недоступен" % name)
-    return _real_import(name, globals, locals, fromlist, level)
-
-# Понятная подсказка к частым ошибкам. Возвращает текст или None.
-def hint(e):
-    kind = type(e).__name__
-    text = str(e)
-    msg = getattr(e, "msg", None) or text
-    if isinstance(e, IndentationError):
-        if "expected an indented block" in msg:
-            return "после строки с двоеточием (if, else, for, while, def) следующие строки нужно писать с отступом в 4 пробела."
-        if "unexpected indent" in msg:
-            return "в этой строке лишний отступ. Строки одного уровня начинаются на одном расстоянии от края."
-        return "отступы не совпадают: у строк одного блока должно быть одинаковое число пробелов."
-    if isinstance(e, SyntaxError):
-        if "was never closed" in msg:
-            return "где-то не закрыта скобка: на каждую открывающую должна быть закрывающая."
-        if "unmatched" in msg:
-            return "лишняя закрывающая скобка."
-        if "unterminated" in msg or "EOL while" in msg:
-            return "не закрыта кавычка: кавычки у текста всегда идут парой."
-        if "expected ':'" in msg:
-            return "в конце строки с if, elif, else, for, while или def нужно поставить двоеточие."
-        if "forgot a comma" in msg:
-            return "возможно, пропущена запятая или знак действия между значениями."
-        if "Missing parentheses" in msg:
-            return "в Python print пишется со скобками: print(...)."
-        if "meant '=='" in msg or "cannot assign to" in msg:
-            return "для сравнения нужно «==», а одиночное «=» кладёт значение в переменную."
-        return "ошибка в записи кода: проверь скобки, кавычки, двоеточия и опечатки в этой строке и в строке выше."
-    if kind == "UnboundLocalError":
-        return "переменная внутри функции используется раньше, чем ей дали значение."
-    if kind == "NameError":
-        m = re.match(r"name '(.*)' is not defined", text)
-        v = m.group(1) if m else "?"
-        return "имя «%s» не найдено. Проверь опечатку и регистр букв (Name и name — разные имена), и что значение присвоено раньше, чем используется. Текст нужно писать в кавычках." % v
-    if kind == "TypeError":
-        if "can only concatenate str" in text or "unsupported operand type(s) for +" in text:
-            return "нельзя сложить текст и число. Число в текст превращает str(...), а текст в число — int(...)."
-        if "can't multiply sequence" in text:
-            return "текст можно умножать только на целое число. Если число пришло из input(), оберни его в int(...)."
-        if "not supported between instances" in text:
-            return "сравниваются текст и число. Число из input() нужно превратить через int(input())."
-        if "unsupported operand type" in text:
-            return "действие нельзя выполнить с такими значениями. Возможно, число из input() нужно превратить через int(...)."
-        if "object is not callable" in text:
-            return "то, что стоит перед скобками, не функция. Не назвал ли ты переменную именем функции (str, len, print)?"
-        if "has no len()" in text:
-            return "len() работает со строками и списками, а не с числами."
-        if "is not iterable" in text:
-            return "по числу нельзя пройтись циклом for. Для чисел нужен range(...)."
-        if "cannot be interpreted as an integer" in text:
-            return "здесь нужно целое число. Текст из input() превращай в число через int(...)."
-        if "not subscriptable" in text:
-            return "квадратные скобки с номером можно ставить после строки или списка, а не после числа."
-        if "positional argument" in text:
-            return "функции передано не столько значений, сколько в ней записано параметров."
-        return "в действии участвуют значения неподходящих типов: проверь, где текст, а где число."
-    if kind == "ValueError":
-        if "invalid literal" in text or "could not convert" in text:
-            return "текст не получается превратить в число: в нём должны быть только цифры, без букв и пробелов."
-        return "значение подходит по типу, но не подходит по смыслу."
-    if kind == "ZeroDivisionError":
-        return "на ноль делить нельзя. Проверь, чему равно то, на что делишь."
-    if kind == "IndexError":
-        return "такого номера нет. Номера начинаются с нуля, а последний равен len(...) - 1 (или просто -1)."
-    if kind == "AttributeError":
-        return "у этого значения нет такого метода. Проверь опечатку после точки и тип значения (строка это или список)."
-    if kind == "RecursionError":
-        return "функция бесконечно вызывает сама себя. Нужно условие, при котором она остановится."
-    return None
-
-# Запускает программу с заранее известными вводами.
-# Если программа просит ещё одну строку, а её нет, останавливаемся и говорим "нужен ввод".
-# Браузер потом спросит строку у ученика и запустит программу заново уже с ней.
-def run(code, inputs_json, seed):
-    inputs = json.loads(inputs_json)
-    out, term = [], []
-    st = {"pos": 0, "need": False, "size": 0}
-
-    class Writer:
-        def write(self, s):
-            s = str(s)
-            st["size"] += len(s)
-            if st["size"] > 50000:
-                raise RuntimeError("слишком много вывода")
-            out.append(s)
-            term.append(s)
-            return len(s)
-        def flush(self):
-            pass
-
-    def my_input(prompt=""):
-        term.append(str(prompt))
-        if st["pos"] < len(inputs):
-            ans = str(inputs[st["pos"]])
-            st["pos"] += 1
-            term.append(ans + "\n")
-            return ans
-        st["need"] = True
-        raise NeedInput()
-
-    err = None
-    old = sys.stdout
-    sys.stdout = Writer()
-    random.seed(seed)
-    env = dict(vars(builtins))
-    env["__import__"] = safe_import
-    env.pop("open", None)
-    env.pop("breakpoint", None)
-    try:
-        exec(compile(code, "<student>", "exec"), {"__name__": "__main__", "__builtins__": env, "input": my_input})
-    except NeedInput:
-        pass
-    except SystemExit:
-        pass
-    except SyntaxError as e:
-        err = "%s: %s (строка %s)" % (type(e).__name__, e.msg, e.lineno)
-        h = hint(e)
-        if h:
-            err += "\n💡 Подсказка: " + h
-    except BaseException as e:
-        line = None
-        tb = e.__traceback__
-        while tb is not None:
-            if tb.tb_frame.f_code.co_filename == "<student>":
-                line = tb.tb_lineno
-            tb = tb.tb_next
-        err = "%s: %s" % (type(e).__name__, e)
-        if line:
-            err += " (строка %d)" % line
-        h = hint(e)
-        if h:
-            err += "\n💡 Подсказка: " + h
-    finally:
-        sys.stdout = old
-    if st["need"]:
-        err = None
-    return json.dumps({"out": "".join(out), "term": "".join(term), "need": st["need"], "err": err})
-</script>
-
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
-<script>window.CodeMirror||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
-<script>window.CodeMirror&&CodeMirror.modes.python||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
-<script>window.CodeMirror&&CodeMirror.defaults.matchBrackets!==undefined||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/matchbrackets.js"><\/script>')</script>
 <script>
 // Варианты ответа: первый в списке o всегда правильный (на экране они перемешиваются)
-// g: тема (см. GROUPS), s: заготовка в редакторе, c: код, который показывается в условии
-// i: ввод для проверки ("a|b" = две строки), e: ожидаемый вывод, n: что обязательно должно быть в коде,
-// h: скрытая проверка [ввод, вывод] (или список таких пар), чтобы нельзя было просто напечатать готовый ответ
-// a: образцовое решение, w: короткое «почему так». Оба показываются после раунда
-const GROUPS=[["base","Основы"],["io","Ввод и вывод"],["str","Строки"],["cond","Условия"],["loop","Циклы"],["list","Списки"],["func","Функции"],["bug","Найди ошибку"]];
-const DEFAULT_ON=["base","io","str"];
 const TASKS=[
-{g:"base",q:"Переменные. Что выведет код?",c:"x = 5\nx = x + 3\nx = x * 2\nprint(x)",o:["16","13","10","x"],w:"x сначала 5, потом 8, потом 8 * 2 = 16."},
-{g:"base",q:"Типы данных. Что выведет код?",c:'print(type("7"))',o:["<class 'str'>","<class 'int'>","<class 'float'>","<class 'bool'>"],w:"Всё, что стоит в кавычках, это строка (str), даже если внутри цифра."},
-{g:"base",q:"Логика. Что выведет код?",c:"print(10 > 3 and 2 == 5)",o:["False","True","10","Ошибка"],w:"and даёт True, только если истинны обе части. Здесь 2 == 5 ложно, поэтому всё выражение ложно."},
-{g:"base",q:"Логика. Что выведет код?",c:"print(not (4 != 4) or False)",o:["True","False","4","Ошибка"],w:"4 != 4 ложно, not делает его истинным, а True or False даёт True."},
-{g:"base",q:"Операции. Что выведет код?",c:"print(7 // 2, 7 % 2)",o:["3 1","3.5 1","3 0","4 1"],w:"// даёт целую часть от деления (3), а % даёт остаток (1)."},
-{g:"base",q:"Строки и числа. Что выведет код?",c:'print("5" + "5")',o:["55","10","5 5","Ошибка"],w:"Строки склеиваются, а не складываются как числа."},
-{g:"io",q:"Прочитай имя через input() и выведи приветствие, как в примере (имя: Макс).",i:"Макс",h:["Аня","Привет, Аня!"],e:"Привет, Макс!",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name + "!")'},
-{g:"io",q:"Прочитай два числа (два input) и выведи их сумму. Пример ввода: 7 и 5.",i:"7|5",h:["20|22","42"],e:"12",n:/int\s*\(|float\s*\(/,a:"a = int(input())\nb = int(input())\nprint(a + b)",w:"input() возвращает строку. Пока её не превратить в число через int(), знак + склеит строки."},
-{g:"io",q:"Одним print выведи два слова на разных строках (подсказка: символ переноса \\n).",e:"Python\nкрут",n:/^(?![\s\S]*print[\s\S]*print)[\s\S]*\\n/,a:'print("Python\\nкрут")'},
-{g:"io",q:"Выведи слова через табуляцию (подсказка: символ \\t).",e:"Имя\tВозраст",n:/\\t/,a:'print("Имя\\tВозраст")'},
-{g:"str",q:"Индексы. Что выведет код?",c:'s = "Python"\nprint(s[1])',o:["y","P","t","Py"],w:"Номера символов начинаются с нуля: P это 0, y это 1."},
-{g:"str",q:"Выведи последнюю букву слова, используя индекс.",s:'word = "компьютер"\n',e:"р",n:/\[.+\]/,a:'word = "компьютер"\nprint(word[-1])',w:"Индекс -1 это последний символ, -2 предпоследний и так далее."},
-{g:"str",q:"Срезы. Что выведет код?",c:'s = "программирование"\nprint(s[3:7])',o:["грам","ограм","грамм","рамм"],w:"Срез [3:7] берёт символы с номерами 3, 4, 5, 6. Символ с номером 7 уже не входит."},
-{g:"str",q:"С помощью среза получи слово «форма».",s:'s = "информатика"\n',e:"форма",n:/\[.*:.*\]/,a:'s = "информатика"\nprint(s[2:7])',w:"«ф» стоит под номером 2, а «а» под номером 6. Правая граница среза не входит, поэтому 7."},
-{g:"str",q:"Что выведет код?",c:'print("кот"[::-1])',o:["ток","кот","к","Ошибка"],w:"Шаг -1 читает строку с конца к началу."},
-{g:"str",q:"Что выведет код?",c:'print(len("Hi, PY!"))',o:["7","6","4","5"],w:"len считает все символы, в том числе запятую, пробел и восклицательный знак."},
-{g:"str",q:"Выведи строку из примера с помощью f-строки.",s:'name = "Аня"\nage = 13\n',e:"Аня: 13 лет",n:/\bf["']/,a:'name = "Аня"\nage = 13\nprint(f"{name}: {age} лет")',w:"В f-строке всё, что в фигурных скобках, заменяется значением переменной."},
-{g:"str",q:"Закрепляем. Прочитай слово и выведи его и его длину, как в примере (слово: школа).",i:"школа",h:["Python","Python - 6"],e:"школа - 5",n:/len\s*\(/,a:'word = input()\nprint(word, "-", len(word))'},
-
-{g:"cond",q:"Условия. Что выведет код?",c:'x = 7\nif x > 10:\n    print("много")\nelif x > 5:\n    print("средне")\nelse:\n    print("мало")',o:["средне","много","мало","Ничего не выведет"],w:"Условия проверяются сверху вниз. x > 10 ложно, а x > 5 истинно, поэтому срабатывает вторая ветка, а остальные пропускаются."},
-{g:"cond",q:"Условия. Что выведет код?",c:'a = 3\nb = 3\nif a > b:\n    print("1")\nelif a == b:\n    print("2")\nelse:\n    print("3")',o:["2","1","3","Ничего не выведет"],w:"a > b ложно, a == b истинно, поэтому печатается 2. Ветка else не выполняется."},
-{g:"cond",q:"Прочитай число. Если оно чётное, выведи «чётное», иначе «нечётное» (число: 7).",i:"7",h:["10","чётное"],e:"нечётное",n:/\bif\b[\s\S]*%/,a:'n = int(input())\nif n % 2 == 0:\n    print("чётное")\nelse:\n    print("нечётное")',w:"Число чётное, если остаток от деления на 2 равен нулю: n % 2 == 0."},
-{g:"cond",q:"Прочитай возраст. Если он не меньше 14, выведи «можно», иначе «нельзя» (возраст: 15).",i:"15",h:[["14","можно"],["13","нельзя"]],e:"можно",n:/\bif\b/,a:'age = int(input())\nif age >= 14:\n    print("можно")\nelse:\n    print("нельзя")',w:"«Не меньше 14» значит 14 и больше, поэтому нужно >=, а не >."},
-
-{g:"loop",q:"Циклы. Что выведет код?",c:"for i in range(3):\n    print(i)",o:["0\n1\n2","1\n2\n3","0\n1\n2\n3","3"],w:"range(3) даёт три числа: 0, 1, 2. Счёт идёт с нуля, а последнее число не входит."},
-{g:"loop",q:"Циклы. Что выведет код?",c:"s = 0\nfor i in range(1, 5):\n    s = s + i\nprint(s)",o:["10","15","6","4"],w:"range(1, 5) даёт 1, 2, 3, 4 (пятёрка не входит). Сумма: 1 + 2 + 3 + 4 = 10."},
-{g:"loop",q:"Цикл while. Что выведет код?",c:"n = 1\nwhile n < 20:\n    n = n * 2\nprint(n)",o:["32","16","20","64"],w:"n меняется так: 1, 2, 4, 8, 16, 32. Когда n стало 32, условие n < 20 ложно, и цикл закончился."},
-{g:"loop",q:"Прочитай число n и выведи числа от 1 до n, каждое на новой строке (n: 3).",i:"3",h:["5","1\n2\n3\n4\n5"],e:"1\n2\n3",n:/\b(for|while)\b/,a:"n = int(input())\nfor i in range(1, n + 1):\n    print(i)",w:"Последнее число в range не входит, поэтому границу нужно брать на единицу больше: n + 1."},
-{g:"loop",q:"Прочитай число n и выведи сумму чисел от 1 до n с помощью цикла (n: 4).",i:"4",h:[["10","55"],["1","1"]],e:"10",n:/\b(for|while)\b/,a:"n = int(input())\ns = 0\nfor i in range(1, n + 1):\n    s = s + i\nprint(s)",w:"Заводим сумму s = 0 и на каждом шаге цикла прибавляем к ней очередное число."},
-
-{g:"list",q:"Списки. Что выведет код?",c:"a = [10, 20, 30]\na.append(40)\nprint(len(a))",o:["4","3","40","Ошибка"],w:"append добавляет элемент в конец списка. Теперь в нём 4 элемента."},
-{g:"list",q:"Списки. Что выведет код?",c:"a = [5, 8, 2, 9]\nprint(a[1] + a[-1])",o:["17","13","14","7"],w:"a[1] это 8 (счёт с нуля), а a[-1] это последний элемент, 9. Сумма: 8 + 9 = 17."},
-{g:"list",q:"Прочитай три числа (три input), положи их в список и выведи наибольшее с помощью max() (числа: 4, 9 и 2).",i:"4|9|2",h:[["1|1|7","7"],["-5|-2|-9","-2"]],e:"9",n:/^(?=[\s\S]*\bmax\s*\()(?=[\s\S]*\[)/,a:"a = [int(input()), int(input()), int(input())]\nprint(max(a))",w:"Список собирается в квадратных скобках, а max() возвращает его наибольший элемент."},
-{g:"list",q:"Прочитай строку из слов через пробел и выведи, сколько в ней слов (строка: я учу python).",i:"я учу python",h:[["раз два три четыре","4"],["привет","1"]],e:"3",n:/split\s*\(/,a:"words = input().split()\nprint(len(words))",w:"split() режет строку по пробелам и возвращает список слов, а len() считает, сколько их."},
-
-{g:"func",q:"Функции. Что выведет код?",c:"def f(x):\n    return x * 2 + 1\n\nprint(f(3))",o:["7","6","3","x * 2 + 1"],w:"При вызове f(3) значение x равно 3: 3 * 2 + 1 = 7. Команда return отдаёт результат, а print его выводит."},
-{g:"func",q:"Функции. Что выведет код?",c:'def hello(name):\n    print("Привет, " + name)\n\nhello("Аня")\nhello("Макс")',o:["Привет, Аня\nПривет, Макс","Привет, Аня","Привет, name\nПривет, name","Ничего не выведет"],w:"Функцию вызвали два раза, и каждый раз вместо name подставилось своё имя."},
-{g:"func",q:"Допиши функцию square(x), которая возвращает квадрат числа. Затем прочитай число и выведи square(число) (число: 5).",s:"def square(x):\n    # допиши здесь строку, которая вернёт квадрат\n    \n\n# прочитай число и вызови функцию\n",i:"5",h:[["-3","9"],["12","144"]],e:"25",n:/def\s+square[\s\S]*\breturn\b[\s\S]*square\s*\(/,a:"def square(x):\n    return x * x\n\nn = int(input())\nprint(square(n))",w:"return отдаёт результат функции наружу. Сначала функцию определяют, потом вызывают."},
-
-{g:"bug",q:"Найди ошибку. Программа должна вывести число, умноженное на 2, но выводит «77». Исправь её.",c:"# При вводе 7 должно вывести:\n14",s:"n = input()\nprint(n * 2)\n",i:"7",h:["25","50"],e:"14",n:/int\s*\(|float\s*\(/,a:"n = int(input())\nprint(n * 2)",w:"input() всегда возвращает строку, а строка, умноженная на 2, повторяется. Чтобы считать как число, нужен int()."},
-{g:"bug",q:"Найди ошибку. Программа должна вывести сумму чисел от 1 до n, но для n = 4 выводит 6 вместо 10.",c:"# При вводе 4 должно вывести:\n10",s:"n = int(input())\ns = 0\nfor i in range(n):\n    s = s + i\nprint(s)\n",i:"4",h:[["10","55"],["1","1"]],e:"10",n:/\b(for|while)\b/,a:"n = int(input())\ns = 0\nfor i in range(1, n + 1):\n    s = s + i\nprint(s)",w:"range(n) начинается с 0 и не доходит до n. Нужно range(1, n + 1)."},
-{g:"bug",q:"Найди ошибку. Программа не запускается. Исправь её.",c:"# При вводе 5 должно вывести: плюс\n# При вводе -2: минус или ноль",s:'x = int(input())\nif x > 0:\nprint("плюс")\nelse:\nprint("минус или ноль")\n',i:"5",h:[["-2","минус или ноль"],["0","минус или ноль"]],e:"плюс",n:/\bif\b/,a:'x = int(input())\nif x > 0:\n    print("плюс")\nelse:\n    print("минус или ноль")',w:"Команды внутри if и else пишутся с отступом в четыре пробела."},
-{g:"bug",q:"Найди ошибку. Программа выдаёт NameError. Исправь опечатку.",c:"# При вводе Аня должно вывести:\nПривет, Аня",s:'name = input()\nprint("Привет, " + nme)\n',i:"Аня",h:["Макс","Привет, Макс"],e:"Привет, Аня",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name)',w:"Python различает имена: nme и name это две разные переменные."}
+{q:"Переменные. Что выведет код?",c:"x = 5\nx = x + 3\nx = x * 2\nprint(x)",o:["16","13","10","x"]},
+{q:"Типы данных. Что выведет код?",c:'print(type("7"))',o:["<class 'str'>","<class 'int'>","<class 'float'>","<class 'bool'>"]},
+{q:"Логика. Что выведет код?",c:"print(10 > 3 and 2 == 5)",o:["False","True","10","Ошибка"]},
+{q:"Логика. Что выведет код?",c:"print(not (4 != 4) or False)",o:["True","False","4","Ошибка"]},
+{q:"Операции. Что выведет код?",c:"print(7 // 2, 7 % 2)",o:["3 1","3.5 1","3 0","4 1"]},
+{q:"Строки и числа. Что выведет код?",c:'print("5" + "5")',o:["55","10","5 5","Ошибка"]},
+{q:"Прочитай имя через input() и выведи приветствие, как в примере (имя: Макс).",i:"Макс",e:"Привет, Макс!",n:/input\s*\(/},
+{q:"Прочитай два числа (два input) и выведи их сумму. Пример ввода: 7 и 5.",i:"7|5",e:"12",n:/int\s*\(|float\s*\(/},
+{q:"Одним print выведи два слова на разных строках.",e:"Python\nкрут",n:/^(?![\s\S]*print[\s\S]*print)[\s\S]*\\n/},
+{q:"Выведи с табуляцией между словами.",e:"Имя\tВозраст",n:/\\t/},
+{q:"Индексы. Что выведет код?",c:'s = "Python"\nprint(s[1])',o:["y","P","t","Py"]},
+{q:"Выведи последнюю букву слова, используя индекс.",s:'word = "компьютер"\n',e:"р",n:/\[.+\]/},
+{q:"Срезы. Что выведет код?",c:'s = "программирование"\nprint(s[3:7])',o:["грам","ограм","грамм","рамм"]},
+{q:"С помощью среза получи слово «форма».",s:'s = "информатика"\n',e:"форма",n:/\[.*:.*\]/},
+{q:"Что выведет код?",c:'print("кот"[::-1])',o:["ток","кот","к","Ошибка"]},
+{q:"Что выведет код?",c:'print(len("Hi, PY!"))',o:["7","6","4","5"]},
+{q:"Выведи строку из примера с помощью f-строки.",s:'name = "Аня"\nage = 13\n',e:"Аня: 13 лет",n:/\bf["']/},
+{q:"Финал! Прочитай слово и выведи его и его длину, как в примере (слово: школа).",i:"школа",e:"школа - 5",n:/len\s*\(/}
 ];
 const $=id=>document.getElementById(id);
 let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0;
@@ -409,7 +120,6 @@ let timerFn,timerId,timerAt=0,timerLeft=0;
 // таймер учителя, который можно ставить на паузу
 function later(fn,ms){clearTimeout(timerId);timerFn=fn;timerAt=Date.now()+ms;timerId=setTimeout(()=>{timerFn=null;fn()},ms)}
 function cancel(){clearTimeout(timerId);timerFn=null}
-function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const cm=CodeMirror.fromTextArea($("src"),{mode:"python",theme:"dracula",lineNumbers:true,indentUnit:4,matchBrackets:true,
   extraKeys:{Tab:c=>c.somethingSelected()?c.indentSelection("add"):c.replaceSelection("    "),"Ctrl-Enter":()=>submit(),"Cmd-Enter":()=>submit()}});
 function layout(){
@@ -465,623 +175,112 @@ function table(el,items){
     return r;
   }));
 }
-GROUPS.forEach(([k,name])=>{
-  const l=document.createElement("label"),c=document.createElement("input");
-  c.type="checkbox";c.value=k;c.checked=DEFAULT_ON.includes(k);
-  l.append(c," "+name+" ("+TASKS.filter(t=>t.g===k).length+")");
-  $("topics").append(l);
-});
-const lockTopics=v=>{$("topics").disabled=v};
 $("make").onclick=()=>$("maker").showModal();
 $("closeMaker").onclick=()=>$("maker").close();
-let isHost=false,me="host",hnet,link,players={},round=-1,live=false,task,startAt=0,tick,done=true;
-let deck=[],H=null,history=[],judging=0,finishCap=0,pauseT0=0,watch;
-const gname=Object.fromEntries(GROUPS);
+let isHost=false,me="host",peer,link,conns={},players={},round=-1,live=false,task,startAt=0,tick,done=true,py,deadline;
 
-/* ================= Python: отдельный поток и интерактивная консоль ================= */
-let worker,pyReady=false,pyError="",pending=null,seq=0,chain=Promise.resolve();
-const PY_FAIL="Python не загрузился. Проверь интернет и обнови страницу.";
-function startWorker(){
-  pyReady=false;
-  const url=URL.createObjectURL(new Blob([$("workerSrc").textContent],{type:"text/javascript"}));
-  const w=worker=new Worker(url);
-  w.onmessage=e=>{
-    if(w!==worker)return;
-    const m=e.data;
-    if(m.ready){pyReady=true;pyError="";$("pystat").textContent="✅ Python готов";return}
-    if(m.fatal){pyError=PY_FAIL;$("pystat").textContent="⚠️ "+PY_FAIL;return}
-    if(pending&&m.id===pending.id){clearTimeout(pending.timer);const p=pending;pending=null;p.resolve(m.res)}
-  };
-  w.onerror=()=>{if(w===worker){pyError=PY_FAIL;$("pystat").textContent="⚠️ "+PY_FAIL}};
-  w.postMessage({init:$("pySrc").textContent});
-}
-startWorker();
-function doCall(code,inputs,seed){
-  if(!pyReady)return Promise.resolve({out:"",term:"",need:false,loading:true,err:pyError||"Python ещё загружается, подожди пару секунд."});
-  return new Promise(resolve=>{
-    const id=++seq;
-    // защита от бесконечных циклов: через 4 секунды убиваем поток и запускаем новый
-    const timer=setTimeout(()=>{
-      pending=null;worker.terminate();startWorker();
-      resolve({out:"",term:"",need:false,timeout:true,err:"Программа работает слишком долго. Нет ли бесконечного цикла?"});
-    },4000);
-    pending={id,resolve,timer};
-    worker.postMessage({id,code,inputs,seed});
-  });
-}
-// вызовы идут по очереди
-function callPy(code,inputs,seed){
-  const p=chain.then(()=>doCall(code,inputs,seed));
-  chain=p.catch(()=>{});
-  return p;
-}
-
-// Интерактивный запуск: когда программа дошла до input() и ввода ещё нет,
-// показываем в консоли поле ввода; после Enter запускаем программу заново с новой строкой.
-const sess={code:"",inputs:[],seed:1,gen:0};
-function resetTerm(){
-  sess.gen++;
-  $("tt").textContent="";$("te").textContent="";$("te").className="";$("ti").hidden=true;
-}
-function showRes(res,interactive){
-  const t=res.term||"",te=$("te"),ti=$("ti"),nl=t&&!t.endsWith("\n")?"\n":"";
-  $("tt").textContent=t;te.className="";te.textContent="";ti.hidden=true;
-  if(res.need&&interactive){
-    ti.hidden=false;ti.value="";ti.disabled=done||paused;
-    if(!ti.disabled)ti.focus({preventScroll:true});
-  }else if(res.err){
-    te.className="err";te.textContent=nl+"⚠ "+res.err;
-  }else if(res.need){
-    te.className="dim";te.textContent=nl+"(программа ждёт ввод, которого нет в условии)";
-  }else if(!res.loading){
-    te.className="dim";te.textContent=(t?nl:"(программа ничего не вывела)\n")+"▪ программа завершена";
-  }
-  $("term").scrollTop=$("term").scrollHeight;
-}
-async function step(){
-  const gen=++sess.gen;
-  const res=await callPy(sess.code,sess.inputs,sess.seed);
-  if(gen===sess.gen)showRes(res,true);
-}
-function runTry(){
-  if(done||paused||$("try").disabled)return;
-  sess.code=cm.getValue();sess.inputs=[];sess.seed=1+Math.floor(Math.random()*1e9);
-  step();
-}
-$("try").onclick=runTry;
-$("ti").onkeydown=e=>{
-  if(e.key!=="Enter"||e.isComposing)return;
-  e.preventDefault();
-  if(paused||done||$("ti").disabled)return;
-  sess.inputs.push($("ti").value);
-  $("ti").disabled=true;
-  step();
-};
-$("term").onclick=()=>{if(!$("ti").hidden&&!$("ti").disabled&&!getSelection().toString())$("ti").focus()};
-
-// Ответ ученика проверяет только учитель (хост): ученик отправляет номер варианта или текст программы,
-// а время, ошибки и баллы считает хост. Поэтому «подделать» их из консоли браузера нельзя.
-function submit(){
-  if(done||paused||$("run").disabled)return;
-  const r=round;
-  $("run").disabled=true;$("msg").textContent="Проверяю…";
-  send({t:"ans",round:r,code:cm.getValue()});
-  clearTimeout(watch);
-  watch=setTimeout(()=>{if(!done&&r===round){$("run").disabled=false;$("msg").textContent="Ответ не дошёл до учителя. Попробуй отправить ещё раз."}},20000);
-}
-$("run").onclick=submit;
-function cooldown(sec){
-  const r=round;
-  $("run").disabled=true;
-  setTimeout(()=>{if(!done&&r===round)$("run").disabled=false},Math.max(0,sec)*1000);
-}
-
-/* ================= Сеть ================= */
-/*NET-CORE-START*/
-/* Связь через публичные MQTT-серверы по WebSocket (wss). Подходит для обычного интернета: нужен только исходящий HTTPS-подобный канал.
-   Игра подключается ко ВСЕМ серверам сразу: учитель слушает на всех, ученик выбирает тот, где нашёл комнату.
-   Свой сервер можно добавить в список (например, wss://ваш.сервер/mqtt). */
-const BROKERS=[
-  "wss://mqtt.eclipseprojects.io:443/mqtt",
-  "wss://broker.emqx.io:8084/mqtt",
-  "wss://broker.hivemq.com:8884/mqtt"
-];
-const NS="pyduel2/";
-const rnd=()=>Math.random().toString(36).slice(2,10);
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const TE=new TextEncoder(),TD=new TextDecoder();
-const cat=(...a)=>{const n=a.reduce((s,x)=>s+x.length,0),r=new Uint8Array(n);let o=0;a.forEach(x=>{r.set(x,o);o+=x.length});return r};
-const mqStr=s=>{const b=TE.encode(s);return cat(Uint8Array.of(b.length>>8,b.length&255),b)};
-const mqLen=n=>{const r=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;r.push(d)}while(n>0);return r};
-const mqPkt=(first,body)=>cat(Uint8Array.of(first,...mqLen(body.length)),body);
-const netErr=(type,msg)=>Object.assign(new Error(msg||type),{type});
-
-/* Минимальный клиент MQTT 3.1.1 (QoS 0), чтобы не зависеть от сторонних библиотек */
-function Mq(url,o){
-  const self={url,open:false,dead:false};
-  let ws=null,buf=new Uint8Array(0),pingT=null,pid=0;const subw={};
-  const tx=p=>{if(ws&&ws.readyState===1){ws.send(p);return true}return false};
-  self.pub=(topic,text,retain)=>tx(mqPkt(0x30|(retain?1:0),cat(mqStr(topic),TE.encode(text))));
-  self.sub=topic=>new Promise(res=>{
-    pid=pid%65535+1;const id=pid;
-    subw[id]=res;setTimeout(()=>{if(subw[id]){delete subw[id];res()}},4000);
-    if(!tx(mqPkt(0x82,cat(Uint8Array.of(id>>8,id&255),mqStr(topic),Uint8Array.of(0)))))res();
-  });
-  self.unsub=topic=>{pid=pid%65535+1;tx(mqPkt(0xA2,cat(Uint8Array.of(pid>>8,pid&255),mqStr(topic))))};
-  self.close=clean=>{self.dead=true;self.open=false;clearInterval(pingT);if(clean)tx(Uint8Array.of(0xE0,0));try{ws&&ws.close()}catch(e){}};
-  self.connect=()=>new Promise((res,rej)=>{
-    let done=false;
-    const fail=e=>{if(!done){done=true;clearTimeout(to);rej(e)}};
-    const to=setTimeout(()=>{fail(netErr("timeout"));try{ws&&ws.close()}catch(e){}},o.timeout||9000);
-    try{ws=new WebSocket(url,"mqtt")}catch(e){return fail(e)}
-    ws.binaryType="arraybuffer";
-    ws.onopen=()=>{
-      let flags=2;const pl=[mqStr(o.id)];
-      if(o.will){flags|=4|(o.will.retain?32:0);pl.push(mqStr(o.will.topic),mqStr(o.will.payload))}
-      tx(mqPkt(0x10,cat(mqStr("MQTT"),Uint8Array.of(4,flags,0,120),...pl)));
-    };
-    ws.onmessage=ev=>{
-      if(typeof ev.data==="string")return;
-      buf=cat(buf,new Uint8Array(ev.data));
-      for(;;){
-        if(buf.length<2)return;
-        let i=1,mul=1,len=0,b;
-        do{if(i>=buf.length)return;b=buf[i++];len+=(b&127)*mul;mul*=128}while((b&128)&&i<5);
-        if(buf.length<i+len)return;
-        const type=buf[0]>>4,fl=buf[0]&15,body=buf.slice(i,i+len);
-        buf=buf.slice(i+len);
-        if(type===2){
-          if(body[1]===0&&!done){done=true;clearTimeout(to);self.open=true;pingT=setInterval(()=>tx(Uint8Array.of(0xC0,0)),20000);res(self)}
-          else fail(netErr("connack","connack "+body[1]));
-        }else if(type===3){
-          const qos=(fl>>1)&3,tl=(body[0]<<8)|body[1],topic=TD.decode(body.slice(2,2+tl));let off=2+tl;if(qos)off+=2;
-          try{o.onmsg&&o.onmsg(topic,TD.decode(body.slice(off)))}catch(e){console.error(e)}
-        }else if(type===9){
-          const id=(body[0]<<8)|body[1];if(subw[id]){const f=subw[id];delete subw[id];f()}
-        }
-      }
-    };
-    ws.onerror=()=>{};
-    ws.onclose=()=>{
-      clearInterval(pingT);const was=self.open;self.open=false;
-      if(!done)fail(netErr("closed"));
-      else if(was&&!self.dead&&o.onclose)o.onclose();
-    };
-  });
-  return self;
-}
-
-/* ---------- Учитель ---------- */
-function hostNet(h){
-  const hid=rnd()+rnd(),bs=BROKERS.map(url=>({url,mq:null,up:false,ann:false}));
-  let code=null,closed=false;const probe={},via={};
-  const tIn=c=>NS+c+"/h",tAll=c=>NS+c+"/all",tTo=(c,id)=>NS+c+"/c/"+id,tAlive=c=>NS+c+"/alive",tGone=NS+"gone/"+hid;
-  function route(b,t,p){
-    if(t.endsWith("/alive")){probe[t]=p;return}
-    if(code&&t===tIn(code)){
-      let d;try{d=JSON.parse(p)}catch(e){return}
-      if(!d||!d.f||!d.m)return;
-      via[d.f]=b;
-      if(d.m.t==="_bye"){h.onbye&&h.onbye(d.f)}else h.onmsg(d.f,d.m);
-    }
-  }
-  async function announce(b){
-    if(!code||!b.up||b.ann)return;
-    b.ann=true;
-    await b.mq.sub(tIn(code));
-    b.mq.pub(tAlive(code),JSON.stringify({h:hid,ts:Date.now()}),true);
-  }
-  async function up(b){
-    if(closed)return false;
-    const mq=Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tGone,payload:"1",retain:true},
-      onmsg:(t,p)=>route(b,t,p),
-      onclose:()=>{b.up=false;b.ann=false;h.onchange&&h.onchange();retry(b)}});
-    try{await mq.connect()}catch(e){return false}
-    if(closed){mq.close(true);return false}
-    b.mq=mq;b.up=true;b.ann=false;
-    h.onchange&&h.onchange();
-    await announce(b);
-    return true;
-  }
-  function retry(b){
-    if(closed)return;
-    setTimeout(async()=>{if(closed||b.up)return;if(!(await up(b)))retry(b)},3000);
-  }
-  async function claim(b){
-    for(let n=0;n<10;n++){
-      const c=String(1000+Math.floor(Math.random()*9000)),t=tAlive(c);
-      delete probe[t];
-      await b.mq.sub(t);await sleep(1200);b.mq.unsub(t);
-      const p=probe[t];let taken=false;
-      if(p){try{const d=JSON.parse(p);taken=!!d&&d.ts>Date.now()-12*3600e3}catch(e){}}
-      if(!taken)return c;
-    }
-    throw netErr("full");
-  }
-  const api={
-    get code(){return code},
-    count:()=>bs.filter(b=>b.up).length,
-    send(id,m){const b=via[id];if(b&&b.up)b.mq.pub(tTo(code,id),JSON.stringify(m))},
-    all(m){const s=JSON.stringify(m);bs.forEach(b=>{if(b.up)b.mq.pub(tAll(code),s)})},
-    close(){
-      if(closed)return;closed=true;
-      bs.forEach(b=>{if(b.up){if(code)b.mq.pub(tAlive(code),"",true);b.mq.pub(tGone,"1",true);b.mq.close(true)}});
-    },
-    async start(){
-      let first=null;
-      await new Promise(res=>{
-        let n=bs.length;
-        bs.forEach(b=>up(b).then(ok=>{
-          if(!ok)retry(b);
-          if(ok&&!first){first=b;res()}
-          if(--n===0)res();
-        }));
-      });
-      if(!first)throw netErr("network");
-      code=await claim(first);
-      await Promise.all(bs.map(announce));
-      return api;
-    }
-  };
-  return api;
-}
-
-/* ---------- Ученик ---------- */
-function joinNet(code,h){
-  const id="c"+rnd()+rnd(),tAlive=NS+code+"/alive",tIn=NS+code+"/h",tAll=NS+code+"/all",tMe=NS+code+"/c/"+id;
-  const bye=JSON.stringify({f:id,m:{t:"_bye"}});
-  return new Promise((res,rej)=>{
-    let won=null,fin=false,closed=false,api=null;
-    const bs=BROKERS.map(url=>({url,st:"conn",mq:null,t:0,hid:""}));
-    const kill=except=>bs.forEach(b=>{clearTimeout(b.t);if(b!==except&&b.mq)b.mq.close(true)});
-    const finish=type=>{if(fin||won)return;fin=true;kill(null);rej(netErr(type))};
-    const settle=()=>{
-      if(fin||won)return;
-      if(bs.every(b=>b.st==="failed"))finish("network");
-      else if(bs.every(b=>b.st==="failed"||b.st==="none"))finish("peer-unavailable");
-    };
-    const mk=b=>Mq(b.url,{id:"pd"+rnd()+rnd(),will:{topic:tIn,payload:bye,retain:false},
-      onmsg:(t,p)=>onm(b,t,p),
-      onclose:()=>{
-        if(b===won)lost(b);
-        else if(!won&&!fin&&b.st!=="failed"&&b.st!=="none"){b.st="failed";settle()}
-      }});
-    function onm(b,t,p){
-      if(won&&b!==won)return;
-      if(t===tAlive){
-        if(won||b.st!=="checking"||!p)return;
-        let d;try{d=JSON.parse(p)}catch(e){return}
-        if(!d||!d.h||!(d.ts>Date.now()-12*3600e3))return;
-        b.st="verify";b.hid=d.h;clearTimeout(b.t);
-        b.mq.sub(NS+"gone/"+d.h).then(()=>{b.t=setTimeout(()=>{if(b.st==="verify")win(b)},700)});
-        return;
-      }
-      if(b.hid&&t===NS+"gone/"+b.hid){
-        if(b.st==="verify"){b.st="none";settle()}
-        else if(won===b&&!closed)h.onlost&&h.onlost("gone");
-        return;
-      }
-      if(won===b&&(t===tAll||t===tMe)){let m;try{m=JSON.parse(p)}catch(e){return}h.onmsg(m)}
-    }
-    async function win(b){
-      if(won||fin)return;
-      won=b;b.st="win";kill(b);
-      await b.mq.sub(tAll);await b.mq.sub(tMe);
-      api={
-        id,
-        send:m=>{if(won.mq&&won.mq.open)won.mq.pub(tIn,JSON.stringify({f:id,m}))},
-        close(){if(closed)return;closed=true;try{api.send({t:"_bye"})}catch(e){}try{won.mq.close(true)}catch(e){}}
-      };
-      res(api);
-    }
-    async function lost(b){
-      if(b!==won||closed)return;
-      h.onstatus&&h.onstatus("reconnecting");
-      for(let n=0;n<8&&!closed;n++){
-        await sleep(1500);
-        const mq=mk(b);
-        try{await mq.connect()}catch(e){continue}
-        if(closed){mq.close(true);return}
-        b.mq=mq;
-        await mq.sub(tAll);await mq.sub(tMe);if(b.hid)await mq.sub(NS+"gone/"+b.hid);
-        h.onstatus&&h.onstatus("back");api.send({t:"_back"});return;
-      }
-      if(!closed)h.onlost&&h.onlost("net");
-    }
-    bs.forEach(b=>{
-      b.mq=mk(b);
-      b.mq.connect().then(async()=>{
-        if(fin||won){b.mq.close(true);return}
-        h.onstatus&&h.onstatus("connected");
-        b.st="checking";
-        await b.mq.sub(tAlive);
-        if(b.st==="checking")b.t=setTimeout(()=>{if(b.st==="checking"){b.st="none";settle()}},3500);
-      }).catch(()=>{b.st="failed";settle()});
-    });
-    setTimeout(()=>{if(!won&&!fin)finish(bs.some(b=>b.st!=="failed"&&b.st!=="conn")?"peer-unavailable":"network")},22000);
-  });
-}
-/*NET-CORE-END*/
+loadPyodide().then(async p=>{
+  await p.runPythonAsync(`
+import io, contextlib
+def run(code, inp):
+    it = iter(inp.split("|"))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(code, {"input": lambda prompt="": next(it)})
+    return out.getvalue()
+`);
+  py=p;
+}).catch(()=>$("status").textContent="Python не загрузился. Проверь интернет и обнови страницу.");
 
 function myName(){return $("name").value.trim()||(isHost?"Учитель":"Игрок")}
+function fail(e){$("status").textContent="Не получилось подключиться ("+e.type+"). Проверь код и интернет."}
 
-/* --- индикатор загрузки --- */
-const STEPS={1:[0,33,10000],2:[33,66,6000],3:[66,96,10000]};
-let gen=0,loadTimer=null,t0=0,stepT0=0,curStep=1,timers=[];
-function loading(step,title,sub){
-  curStep=step;stepT0=Date.now();
-  if(!t0)t0=Date.now();
-  $("load").hidden=false;$("status").textContent="";$("status").className="";
-  $("ltitle").textContent=title;$("lsub").textContent=sub||"";$("lhint").textContent="";
-  for(let i=1;i<=3;i++)$("ls"+i).className=i<step?"ok":i===step?"on":"";
-  if(!loadTimer)loadTimer=setInterval(paint,300);
-  paint();
-}
-function paint(){
-  const [from,to,max]=STEPS[curStep],st=Date.now()-stepT0,all=Math.round((Date.now()-t0)/1000);
-  $("lfill").style.width=(from+(to-from)*Math.min(1,st/max))+"%";
-  $("lhint").textContent=st>7000
-    ?"Идёт дольше обычного ("+all+" с). Подожди ещё немного: сеть медленная, пробую запасные серверы."
-    :"Прошло: "+all+" с";
-}
-function loadOff(){clearInterval(loadTimer);loadTimer=null;t0=0;$("load").hidden=true}
-function netLater(tok,ms,f){const t=setTimeout(()=>{if(tok===gen)f()},ms);timers.push(t);return t}
-function resetNet(){
-  gen++;loadOff();
-  timers.forEach(clearTimeout);timers=[];
-  try{hnet&&hnet.close()}catch(e){}
-  try{link&&link.close()}catch(e){}
-  hnet=null;link=null;isHost=false;
-  $("create").disabled=false;$("join").disabled=false;
-}
-addEventListener("pagehide",()=>{try{hnet&&hnet.close()}catch(e){}try{link&&link.close()}catch(e){}});
-
-function fail(e){
-  const t=(e&&e.type)||"unknown",code=$("code").value.trim();
-  resetNet();
-  let m;
-  if(t==="peer-unavailable")
-    m="Комната "+code+" не найдена. Проверь код. Учитель должен создать игру первым и не закрывать вкладку.";
-  else if(t==="timeout-link")
-    m="Комната найдена, но учитель не ответил. Проверь, что его вкладка открыта, и попробуй ещё раз.";
-  else if(t==="network"||t==="timeout-server")
-    m="Не удалось связаться ни с одним сервером связи. Проверь интернет. Школьная или рабочая сеть может блокировать такие соединения: попробуй другую сеть, например мобильный интернет.";
-  else
-    m="Не получилось подключиться. Обнови страницу и попробуй ещё раз.";
-  $("status").className="bad";
-  $("status").textContent=m+" (код: "+t+")";
-}
-
-/* --- учитель --- */
-const byeT={};
-function hostIn(id,m){
-  clearTimeout(byeT[id]);delete byeT[id];
-  if(!m||typeof m!=="object")return;
-  if(m.t==="_back"){if(players[id])board();else hnet&&hnet.send(id,{t:"_rehello"});return}
-  if(!players[id]&&m.t!=="hello"){hnet&&hnet.send(id,{t:"_rehello"});return}
-  onHost(id,m);
-}
-function hostBye(id){
-  // даём 15 секунд на переподключение, прежде чем убрать игрока
-  clearTimeout(byeT[id]);
-  byeT[id]=setTimeout(()=>{delete byeT[id];if(players[id]){delete players[id];board();checkAll()}},15000);
-}
-$("create").onclick=async()=>{
-  resetNet();
+$("create").onclick=()=>{
   isHost=true;
-  $("create").disabled=true;$("join").disabled=true;
-  const tok=gen;
-  loading(1,"Создаю комнату…","Подключаюсь к серверам связи");
-  netLater(tok,35000,()=>fail({type:"timeout-server"}));
-  try{
-    const n=hnet=hostNet({onmsg:hostIn,onbye:hostBye});
-    await n.start();
-    if(tok!==gen){n.close();return}
-    loadOff();timers.forEach(clearTimeout);timers=[];
+  const code=String(1000+Math.floor(Math.random()*9000));
+  $("status").textContent="Создаю комнату…";
+  peer=new Peer("pyduel-"+code);
+  peer.on("error",fail);
+  peer.on("open",()=>{
     $("login").hidden=true;$("host").hidden=false;$("arena").hidden=false;$("pause").hidden=false;
-    $("room").textContent=n.code;
+    $("room").textContent=code;
     players.host={name:myName(),av:avatar,score:0};board();
-  }catch(e){if(tok===gen)fail(e)}
+  });
+  peer.on("connection",c=>{
+    c.on("data",m=>onHost(c.peer,m));
+    c.on("open",()=>conns[c.peer]=c);
+    c.on("close",()=>{delete conns[c.peer];delete players[c.peer];board();checkAll()});
+  });
 };
-
-/* --- ученик --- */
-$("join").onclick=async()=>{
-  const code=$("code").value.trim();
-  if(!/^\d{4}$/.test(code)){$("status").className="bad";$("status").textContent="Введи код комнаты: 4 цифры.";return}
-  resetNet();
-  $("create").disabled=true;$("join").disabled=true;
-  const tok=gen;
-  let entered=false,iv=null;
-  loading(1,"Подключаюсь…","Связываюсь с серверами связи");
-  const enter=()=>{
-    entered=true;clearInterval(iv);loadOff();timers.forEach(clearTimeout);timers=[];
-    $("create").disabled=false;$("join").disabled=false;
-    $("login").hidden=true;$("arena").hidden=false;
-    $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
-    $("q").textContent="Ты в игре! Ждём начала раунда.";
-  };
-  const hello=()=>link&&link.send({t:"hello",name:myName(),av:avatar});
-  try{
-    const api=await joinNet(code,{
-      onstatus:s=>{
-        if(tok!==gen)return;
-        if(s==="connected"&&!entered&&curStep===1)loading(2,"Ищу комнату "+code+"…","Сервер ответил, ищу учителя");
-        if(s==="reconnecting")$("msg").textContent="Связь прервалась, переподключаюсь…";
-        if(s==="back")$("msg").textContent="";
-      },
-      onmsg:m=>{
-        if(tok!==gen||!m||typeof m!=="object")return;
-        if(m.t==="_rehello"){hello();return}
-        if(!entered&&m.t==="board")enter();
-        onClient(m);
-      },
-      onlost:()=>{if(tok===gen&&entered)$("msg").textContent="Связь с учителем потеряна. Обнови страницу."}
+$("join").onclick=()=>{
+  $("status").textContent="Подключаюсь…";
+  peer=new Peer();
+  peer.on("error",fail);
+  peer.on("open",id=>{
+    me=id;
+    link=peer.connect("pyduel-"+$("code").value.trim());
+    link.on("open",()=>{
+      link.send({t:"hello",name:myName(),av:avatar});
+      $("login").hidden=true;$("arena").hidden=false;
+      $("game").hidden=false;$("editor").hidden=true;$("snippet").hidden=true;
+      $("q").textContent="Ты в игре! Ждём начала раунда.";
     });
-    if(tok!==gen){api.close();return}
-    link=api;
-    loading(3,"Захожу в игру…","Комната найдена, жду ответа учителя");
-    hello();
-    iv=setInterval(()=>{if(tok!==gen||entered)clearInterval(iv);else hello()},2500);
-    netLater(tok,12000,()=>{if(!entered)fail({type:"timeout-link"})});
-  }catch(e){if(tok===gen)fail(e)}
+    link.on("data",onClient);
+    link.on("close",()=>$("msg").textContent="Связь с учителем потеряна. Обнови страницу.");
+  });
 };
-$("lcancel").onclick=()=>{resetNet();$("status").className="";$("status").textContent="Подключение отменено."};
 
-function all(m){if(hnet)hnet.all(m);onClient(m)}
+function all(m){Object.values(conns).forEach(c=>c.send(m));onClient(m)}
 function send(m){isHost?onHost("host",m):link.send(m)}
-function reply(id,m){if(id==="host")onClient(m);else if(hnet)hnet.send(id,m)}
 function board(){
-  // ученикам уходят только имя, аватарка и счёт, служебные данные игроков остаются у учителя
-  if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score).map(p=>({name:p.name,av:p.av,score:p.score}))});
-}
-
-// Что видит ученик: условие, заготовка и ввод. Ответы, проверки и решения остаются только у учителя.
-function publicTask(t){
-  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t)};
-}
-const hiddenTests=t=>!t.h?[]:typeof t.h[0]==="string"?[t.h]:t.h;
-const shortOut=s=>{s=s.trimEnd();return s.length>120?s.slice(0,120)+"…":s};
-
-// Проверка программы: запускаем её у учителя с вводом из условия, а потом с тайными вводами.
-// Возвращает null (всё верно), текст ошибки или undefined (Python ещё не готов, штрафа нет).
-async function verdictOf(code,t,p){
-  const slow="Программа работает слишком долго. Нет ли бесконечного цикла? Следующая проверка через 20 секунд.";
-  const res=await callPy(code,t.i?t.i.split("|"):[],1);
-  if(res.loading)return undefined;
-  if(res.timeout){p.cool=Date.now()+20000;return slow}
-  if(res.err)return "В программе ошибка:\n"+res.err;
-  if(res.need)return "Программа просит ввести больше данных, чем нужно. Проверь, сколько раз ты вызываешь input().";
-  if(res.out.trimEnd()!==t.e)return "Вывод пока не такой, как в задании.\nТвоя программа вывела: «"+shortOut(res.out)+"»";
-  if(t.n&&!t.n.test(code.replace(/#.*$/gm,"")))return "Вывод верный, но реши тем способом, что в задании.";
-  for(const [inp,exp] of hiddenTests(t)){
-    const r2=await callPy(code,inp.split("|"),1);
-    if(r2.loading)return undefined;
-    if(r2.timeout){p.cool=Date.now()+20000;return slow}
-    if(r2.err||r2.need||r2.out.trimEnd()!==exp)
-      return "На примере из задания всё верно, но с другими данными программа ошибается (ввод «"+inp.split("|").join("», «")+"», ждали «"+exp+"»). Не печатай готовый ответ, бери данные из input().";
-  }
-  return null;
-}
-function accept(id,p,time){
-  p.res=time;
-  reply(id,{t:"verdict",round,ok:true});
-  checkAll();
+  if(isHost)all({t:"board",list:Object.values(players).sort((a,b)=>b.score-a.score)});
 }
 function onHost(id,m){
-  if(!m||typeof m!=="object")return;
-  if(m.t==="hello"){
-    // кто зашёл посреди раунда, начнёт играть со следующего и не задерживает окончание этого
-    if(!players[id])players[id]={name:String(m.name||"Игрок").slice(0,16),av:String(m.av).slice(0,20000),score:0,late:live};
-    board();return;
-  }
-  if(m.t!=="ans")return;
-  const p=players[id],now=Date.now();
-  // ответ принимается один раз, в свой раунд, не раньше конца «Думаем» и не на паузе
-  if(!live||paused||!p||p.late||m.round!==round||p.res!==undefined||p.busy||now<H.open-300)return;
-  const t=H.t,time=Math.max(0,(now-H.open)/1000);
-  if(t.o){
-    // вариант ответа: ученик присылает только номер, а правильный ответ знает один хост
-    if(!Number.isInteger(m.i)||typeof H.opts[m.i]!=="string")return;
-    if(H.opts[m.i]===t.o[0])return accept(id,p,time);
-    p.wrong++;
-    return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,text:"Мимо. Попробуй другой вариант, но баллов станет меньше."});
-  }
-  if(typeof m.code!=="string"||m.code.length>5000)return;
-  if(now<p.cool){
-    const w=Math.ceil((p.cool-now)/1000);
-    return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,wait:w,text:"Слишком часто. Подожди ещё "+w+" с."});
-  }
-  p.busy=true;p.cool=now+3000;judging++;
-  const r=round;
-  verdictOf(m.code,t,p).catch(()=>undefined).then(v=>{
-    judging--;p.busy=false;
-    if(!live||r!==round)return;
-    if(v===null)return accept(id,p,time);
-    if(v===undefined){
-      p.cool=0;
-      return reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:2,text:"Проверка сейчас занята или Python ещё загружается. Попробуй через пару секунд, штрафа нет."});
-    }
-    p.wrong++;
-    const w=Math.max(3,Math.ceil((p.cool-Date.now())/1000));
-    reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:w,text:v+"\nПовторить можно через "+w+" с."});
-  });
+  if(m.t==="hello"){players[id]={name:String(m.name).slice(0,16),av:String(m.av),score:0};board();return}
+  const p=players[id];
+  if(!live||!p||m.round!==round||p.res!==undefined)return;
+  p.res=m.time;p.wrong=m.wrong;
+  checkAll();
 }
 function checkAll(){
-  const active=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked));
+  const active=Object.entries(players).filter(([id])=>id!=="host"||$("iplay").checked);
   if(live&&active.length&&active.every(([,p])=>p.res!==undefined))finish();
 }
 function startRound(){
   if(live||paused)return;
   cancel();
-  if(round===-1||round===deck.length-1){
-    // начало новой игры: собираем задачи по выбранным темам и обнуляем счёт
-    const on=[...document.querySelectorAll("#topics input:checked")].map(i=>i.value);
-    const d=TASKS.filter(t=>on.includes(t.g));
-    if(!d.length){$("hostmsg").textContent="Отметь хотя бы одну тему.";return}
-    $("hostmsg").textContent="";
-    deck=d;history=[];renderStats();lockTopics(true);
-    round=-1;Object.values(players).forEach(p=>p.score=0);board();
-  }
+  if(round===TASKS.length-1){round=-1;Object.values(players).forEach(p=>p.score=0);board()}
   round++;
-  const t=deck[round];
-  Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0});
-  live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
-  const opts=t.o&&shuffle(t.o),now=Date.now();
-  H={t,opts,open:now+10000};
-  all({t:"round",round,total:deck.length,task:publicTask(t),opts,play:$("iplay").checked});
+  const t=TASKS[round];
+  Object.values(players).forEach(p=>delete p.res);
+  live=true;$("next").disabled=true;$("stop").disabled=false;
+  const opts=t.o&&[...t.o].sort(()=>Math.random()-.5);
+  all({t:"round",round,opts,play:$("iplay").checked});
   later(finish,(11+limitOf(t))*1000);
 }
 $("next").onclick=startRound;
 $("auto").onchange=()=>{if(!$("auto").checked&&!live)cancel()};
-$("stop").onclick=()=>finish(true);
+$("stop").onclick=finish;
 $("pause").onclick=()=>{
   const on=!paused;
-  if(on){timerLeft=timerAt-Date.now();clearTimeout(timerId);pauseT0=Date.now()}
-  else{if(timerFn)later(timerFn,timerLeft);if(H)H.open+=Date.now()-pauseT0}
+  if(on){timerLeft=timerAt-Date.now();clearTimeout(timerId)}
+  else if(timerFn)later(timerFn,timerLeft);
   $("pause").textContent=on?"▶":"⏸";
   $("next").disabled=on||live;$("stop").disabled=on||!live;
   all({t:"pause",on});
 };
-const short=q=>q.length>60?q.slice(0,60)+"…":q;
-// Статистика видна только учителю и на его экране
-function renderStats(){
-  $("statbox").hidden=!history.length;
-  const head=document.createElement("tr");
-  ["№","Тема","Задача","Решили","Ошибок","Среднее время","Не решили"].forEach(v=>{const th=document.createElement("th");th.textContent=v;head.append(th)});
-  const rows=history.map(r=>{
-    const tr=document.createElement("tr");
-    [r.n,gname[r.g],(r.total&&r.ok/r.total<.5?"⚠ ":"")+r.label,r.ok+" из "+r.total,r.wrong,r.avg==null?"—":Math.round(r.avg)+" с",r.miss.join(", ")||"—"]
-      .forEach(v=>tr.insertCell().textContent=v);
-    return tr;
-  });
-  $("stat").replaceChildren(head,...rows);
-}
-function finish(force){
+function finish(){
   if(!live)return;
-  // проверка, которая уже идёт, успевает закончиться (но не дольше 8 секунд)
-  if(judging>0&&force!==true){
-    if(!finishCap)finishCap=Date.now()+8000;
-    if(Date.now()<finishCap){setTimeout(finish,250);return}
-  }
-  finishCap=0;
   live=false;cancel();
-  const t=H.t,last=round===deck.length-1;
+  const t=TASKS[round],last=round===TASKS.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong||0);p.score+=n;return p.name+": +"+n});
-  const act=Object.entries(players).filter(([id,p])=>!p.late&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
-  const okP=act.filter(p=>p.res!==undefined);
-  history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
-    avg:okP.length?okP.reduce((a,p)=>a+p.res,0)/okP.length:null,miss:act.filter(p=>p.res===undefined).map(p=>p.name)});
-  renderStats();
-  if(last)$("statbox").open=true;
+  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong);p.score+=n;return p.name+": +"+n});
   board();
   const next=!last&&$("auto").checked;
-  all({t:"end",last,next,sol:t.a?"# Образцовое решение\n"+t.a:"",
-    text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")+(t.w?"\nПочему так: "+t.w:"")});
+  all({t:"end",last,next,text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")});
   if(next)later(startRound,10000);
-  $("next").disabled=paused;$("stop").disabled=true;
+  $("next").disabled=false;$("stop").disabled=true;
   $("next").textContent=last?"Играть сначала":"Следующий раунд";
-  if(last)lockTopics(false);
 }
 
 function onClient(m){
@@ -1093,21 +292,9 @@ function onClient(m){
     if(paused){pausedAt=performance.now();document.activeElement.blur()}
     else{const d=performance.now()-pausedAt;startAt+=d;nextAt+=d}
   }
-  if(m.t==="verdict"){
-    // ответ учителя на нашу попытку: верно или нет, сколько ошибок и когда можно повторить
-    if(m.round!==round||done)return;
-    clearTimeout(watch);
-    wrong=m.wrong;
-    if(m.ok){solved();return}
-    $("msg").textContent=m.text;
-    if(!task.choice)cooldown(m.wait||0);
-    return;
-  }
   if(m.t==="end"){
-    clearInterval(tick);done=true;lock(true);clearTimeout(watch);
-    sess.gen++;$("ti").hidden=true;
+    clearInterval(tick);done=true;lock(true);
     $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");
-    $("sol").hidden=!m.sol;$("sol").textContent=m.sol||"";
     if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
     if(m.next){
       $("phase").textContent="Раунд окончен. Скоро следующий";
@@ -1116,24 +303,26 @@ function onClient(m){
     }
   }
   if(m.t!=="round")return;
-  round=m.round;task=m.task;done=isHost&&!m.play;
-  $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
+  round=m.round;task=TASKS[round];done=isHost&&!m.play;
+  $("game").hidden=false;$("msg").textContent="";
   $("final").hidden=true;wrong=0;
-  $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
-  $("snippet").hidden=false;$("snippet").textContent=task.snippet;
-  $("editor").hidden=task.choice;
-  cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
-  resetTerm();
-  $("given").textContent=task.inputs.length
-    ?"Для проверки программа получит ввод: "+task.inputs.join(", затем ")+". Чтобы попробовать самому, нажми ▶ Запустить и впиши это в консоли."
-    :"Консоль:";
-  $("opts").replaceChildren(...(m.opts||[]).map((v,i)=>{
+  $("q").textContent=(round+1)+"/"+TASKS.length+". "+task.q;
+  const shown=task.c||(task.e&&"# Должно вывести:\n"+task.e);
+  $("snippet").hidden=false;$("snippet").textContent=shown;
+  $("editor").hidden=!!task.o;
+  cm.setValue(task.s||"");cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
+  $("out").textContent="";
+  $("given").textContent=task.i?"Входные данные для input(): "+task.i.split("|").join(", затем "):"Окно вывода:";
+  $("opts").replaceChildren(...(m.opts||[]).map(v=>{
     const b=document.createElement("button");
     b.textContent=v;
     b.onclick=()=>{
-      if(done||paused)return;
-      b.disabled=true;
-      send({t:"ans",round,i});
+      if(v!==task.o[0]){
+        wrong++;b.disabled=true;b.dataset.out=1;
+        $("msg").textContent="Мимо. Попробуй другой вариант, но баллов станет меньше.";
+        return;
+      }
+      solved();
     };
     return b;
   }));
@@ -1141,227 +330,59 @@ function onClient(m){
   lock(true);
   clearInterval(tick);
   let open=false;
-  const step2=()=>{
+  const step=()=>{
     const left=(startAt-performance.now())/1000;
     if(left>0){$("phase").textContent="Думаем…";bar(left/10,"var(--yellow)");return}
     if(!open){open=true;if(!done){lock(false);cm.focus()}}
-    const lim=task.limit,f=1+left/lim;
+    const lim=limitOf(task),f=1+left/lim;
     bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
     $("phase").textContent=done?"Идёт раунд":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
     if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло"}
   };
-  step2();tick=setInterval(()=>{if(!paused)step2()},100);
+  step();tick=setInterval(()=>{if(!paused)step()},100);
 }
-// Верный ответ подтвердил учитель. Здесь только меняется экран, баллы считает хост.
 function solved(){
   done=true;lock(true);
   $("msg").textContent="Верно! Ждём остальных.";
+  send({t:"ans",round,time:elapsed(),wrong});
 }
+const elapsed=()=>(performance.now()-startAt)/1000;
 function lock(v){
-  document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
+  document.querySelectorAll("#opts button,#try,#run").forEach(el=>el.disabled=v);
   cm.setOption("readOnly",v?"nocursor":false);
 }
-</script>
-<script>
-/* ===== Новый год: снег, гирлянды, сугробы и музыка (всё рисуется кодом, ничего не скачивается) ===== */
-(function(){
-"use strict";
-const KEY="pyduel-ny",COLORS=["#ff4d4d","#ffd43b","#4dd964","#4da6ff","#ff7ad9"];
-const $=id=>document.getElementById(id);
-const btn=$("ny"),mute=$("nyMute");
-if(!btn||!mute)return;
-const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-let on=false,musicOn=false,fx=null,cv=null,g2=null,raf=0,flakes=[],W=0,H=0,dpr=1,last=0,resizeT=0,lastW=0;
 
-/* --- снег --- */
-function flake(init){
-  const r=1+Math.pow(Math.random(),2.2)*3.4;
-  return {x:Math.random()*W,y:init?Math.random()*H:-10-Math.random()*40,r,vy:(18+r*13)*(reduce?.5:1),
-    ph:Math.random()*6.28,sw:.4+Math.random()*.9,amp:reduce?0:8+Math.random()*16,a:Math.min(1,.5+r/8)};
-}
-function mkFlakes(){
-  const n=Math.round(Math.min(170,Math.max(40,W*H/9500))*(reduce?.45:1));
-  flakes=Array.from({length:n},()=>flake(true));
-}
-function frame(t){
-  raf=requestAnimationFrame(frame);
-  const dt=Math.min(.05,(t-last)/1000||.016);last=t;
-  g2.clearRect(0,0,W,H);
-  const wind=reduce?0:Math.sin(t/4000)*14;
-  g2.fillStyle="#fff";g2.strokeStyle="#fff";g2.lineWidth=1.1;
-  for(const f of flakes){
-    f.y+=f.vy*dt;f.ph+=f.sw*dt;
-    f.x+=(Math.cos(f.ph)*f.amp*.5+wind*(f.r/3))*dt;
-    if(f.x<-20)f.x=W+10;else if(f.x>W+20)f.x=-10;
-    if(f.y>H+8){const n=flake(false);f.y=n.y;f.r=n.r;f.vy=n.vy;f.a=n.a;f.x=Math.random()*W}
-    g2.globalAlpha=f.a;
-    if(f.r>3.1){ // крупная снежинка с лучами
-      g2.save();g2.translate(f.x,f.y);g2.rotate(f.ph*.6);g2.beginPath();
-      const L=f.r*1.9;
-      for(let k=0;k<3;k++){const a=k*Math.PI/3;g2.moveTo(Math.cos(a)*L,Math.sin(a)*L);g2.lineTo(-Math.cos(a)*L,-Math.sin(a)*L)}
-      g2.stroke();g2.restore();
-    }else{g2.beginPath();g2.arc(f.x,f.y,f.r,0,6.283);g2.fill()}
-  }
-  g2.globalAlpha=1;
-}
-function sizeCanvas(){
-  W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1);
-  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
-  g2.setTransform(dpr,0,0,dpr,0,0);
-}
-
-/* --- гирлянда --- */
-function buildGarland(){
-  const g=$("nyGarland"),seg=W<600?130:190,n=Math.ceil(W/seg),sw=W/n,depth=W<600?20:28,h=depth+30;
-  let wire="",bulbs="",k=0;
-  for(let i=0;i<n;i++){
-    const x0=i*sw,x1=x0+sw,cx=(x0+x1)/2,y0=2,cy=depth*2+2;
-    wire+="M"+x0.toFixed(1)+" "+y0+"Q"+cx.toFixed(1)+" "+cy+" "+x1.toFixed(1)+" "+y0;
-    const m=Math.max(3,Math.round(sw/36));
-    for(let j=0;j<m;j++){
-      const t=(j+.5)/m,u=1-t,x=u*u*x0+2*u*t*cx+t*t*x1,y=u*u*y0+2*u*t*cy+t*t*y0,c=COLORS[k%COLORS.length];
-      bulbs+='<g class="nyb" style="color:'+c+';animation-delay:'+((k*.37)%1.8).toFixed(2)+'s" transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+')">'+
-        '<rect x="-2.2" y="-1" width="4.4" height="6" rx="1" fill="#1d3b2a"/>'+
-        '<ellipse cx="0" cy="11" rx="4.6" ry="6.6" fill="'+c+'"/>'+
-        '<ellipse cx="-1.5" cy="8.5" rx="1.2" ry="2" fill="#fff" opacity=".55"/></g>';
-      k++;
-    }
-  }
-  g.style.height=h+"px";
-  g.innerHTML='<svg width="'+W+'" height="'+h+'" viewBox="0 0 '+W+" "+h+'" xmlns="http://www.w3.org/2000/svg">'+
-    '<path d="'+wire+'" fill="none" stroke="#2f8f5b" stroke-width="2.4"/>'+bulbs+"</svg>";
-}
-
-/* --- сугробы --- */
-const prng=s=>{const x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x)};
-function drift(base,amp,step,seed,fill,h){
-  let x=0,i=0,p="M0 "+h+"V"+base;
-  while(x<W){
-    const w=step*(.8+.5*prng(seed+i)),nx=x+w,cy=base-amp*(.5+prng(seed+i+50));
-    p+="Q"+(x+w/2).toFixed(0)+" "+cy.toFixed(0)+" "+nx.toFixed(0)+" "+base;x=nx;i++;
-  }
-  return '<path d="'+p+'V'+h+'Z" fill="'+fill+'"/>';
-}
-function buildDrift(){
-  const h=72,s=W<600?90:150;
-  $("nyDrift").innerHTML='<svg width="'+W+'" height="'+h+'" viewBox="0 0 '+W+" "+h+'" xmlns="http://www.w3.org/2000/svg">'+
-    drift(46,26,s*1.3,3,"#b9cdf0",h)+drift(56,22,s,11,"#e4edfc",h)+drift(64,16,s*.7,29,"#ffffff",h)+"</svg>";
-}
-
-function build(){
-  sizeCanvas();mkFlakes();buildGarland();buildDrift();lastW=W;
-}
-function onResize(){
-  clearTimeout(resizeT);
-  resizeT=setTimeout(()=>{
-    if(!on)return;
-    if(innerWidth!==lastW){build()}else{sizeCanvas()}
-  },200);
-}
-
-/* --- музыка: «Jingle Bells» (народная мелодия), играет Web Audio --- */
-const B=.42; // длительность доли, сек
-const MEL=[[76,1],[76,1],[76,2],[76,1],[76,1],[76,2],[76,1],[79,1],[72,1.5],[74,.5],[76,4],
-  [77,1],[77,1],[77,1.5],[77,.5],[77,1],[76,1],[76,1],[76,.5],[76,.5],[76,1],[74,1],[74,1],[76,1]];
-const ENDS=[[[74,2],[79,2]],[[74,2],[72,2]]];
-const CH={C:[48,60,64,67],F:[41,60,65,69],G:[43,59,62,67]};
-const PROG=["C","C","C","C","F","F","C","G"];
-let ac=null,master=null,noise=null,pumpT=0,nextT=0,loopN=0;
-const hz=n=>440*Math.pow(2,(n-69)/12);
-function bell(f,t,d){
-  [[1,.9],[2.76,.28],[5.4,.1]].forEach(([m,a])=>{
-    const o=ac.createOscillator(),g=ac.createGain(),end=t+Math.max(d*1.2,.5);
-    o.type="sine";o.frequency.value=f*m;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a*.5,t+.006);g.gain.exponentialRampToValueAtTime(.0008,end);
-    o.connect(g);g.connect(master);o.start(t);o.stop(end+.05);
-  });
-}
-function tone(f,t,d,type,a){
-  const o=ac.createOscillator(),g=ac.createGain();
-  o.type=type;o.frequency.value=f;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+d);
-  o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.05);
-}
-function jingle(t){
-  const s=ac.createBufferSource(),hp=ac.createBiquadFilter(),g=ac.createGain();
-  s.buffer=noise;hp.type="highpass";hp.frequency.value=5500;
-  g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.07);
-  s.connect(hp);hp.connect(g);g.connect(master);s.start(t);s.stop(t+.1);
-}
-function schedule(t0,variant){
-  let t=t0;
-  MEL.concat(ENDS[variant]).forEach(([n,b])=>{bell(hz(n),t,b*B);t+=b*B});
-  for(let bar=0;bar<8;bar++)for(let beat=0;beat<4;beat++){
-    const tt=t0+(bar*4+beat)*B,name=(bar===7&&variant===1&&beat>=2)?"C":PROG[bar],c=CH[name];
-    if(beat%2===0)tone(hz(c[0]),tt,.5,"triangle",.32);
-    else c.slice(1).forEach(n=>tone(hz(n),tt,.25,"triangle",.07));
-    jingle(tt);jingle(tt+B/2);
-  }
-  return t0+32*B+.6;
-}
-function pump(){if(!ac)return;while(nextT<ac.currentTime+14)nextT=schedule(nextT,loopN++%2)}
-function startMusic(){
-  if(ac)return;
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+// выполняет код и показывает результат в окне вывода
+function execute(){
+  if(!py){$("out").textContent="Python ещё загружается, подожди пару секунд.";return null}
   try{
-    ac=new AC();
-    master=ac.createGain();master.gain.value=.2;
-    const comp=ac.createDynamicsCompressor();master.connect(comp);comp.connect(ac.destination);
-    noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);
-    const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    nextT=ac.currentTime+.15;loopN=0;pump();pumpT=setInterval(pump,1500);
-    if(ac.resume)ac.resume();
-  }catch(e){ac=null}
+    const out=py.globals.get("run")(cm.getValue(),task.i||"");
+    $("out").textContent=out||"(программа ничего не вывела)";
+    return out;
+  }catch(e){
+    const err=e.message.trim().split("\n").pop();
+    $("out").textContent=err;
+    return {err};
+  }
 }
-function stopMusic(){
-  clearInterval(pumpT);
-  const a=ac,m=master;ac=null;master=null;
-  if(!a)return;
-  try{m.gain.cancelScheduledValues(a.currentTime);m.gain.setValueAtTime(m.gain.value,a.currentTime);m.gain.linearRampToValueAtTime(0,a.currentTime+.15)}catch(e){}
-  setTimeout(()=>{try{a.close()}catch(e){}},250);
+$("try").onclick=execute;
+function submit(){
+  if(done||paused||$("run").disabled)return;
+  const out=execute();
+  if(out===null)return;
+  if(out.err)return penalty("В коде ошибка, смотри окно вывода.");
+  if(out.trimEnd()!==task.e)return penalty("Вывод пока не такой, как в задании.");
+  if(!task.n.test(cm.getValue().replace(/#.*$/gm,"")))return penalty("Вывод верный, но реши тем способом, что в задании.");
+  solved();
 }
-function setMusic(v,persist){
-  musicOn=v;
-  if(persist)store.set(KEY+"-music",v?"1":"0");
-  if(v&&on)startMusic();else stopMusic();
-  mute.textContent=v?"🔊":"🔇";
-  mute.setAttribute("aria-pressed",String(v));
-  mute.title=mute.ariaLabel=v?"Выключить музыку":"Включить музыку";
+$("run").onclick=submit;
+function penalty(text){
+  wrong++;
+  $("msg").textContent=text+"\nПовторить можно через 3 секунды.";
+  $("run").disabled=true;
+  const r=round;
+  setTimeout(()=>{if(!done&&r===round)$("run").disabled=false},3000);
 }
-
-/* --- включение и выключение --- */
-function enable(byClick){
-  if(on)return;
-  on=true;
-  document.body.classList.add("ny");
-  fx=document.createElement("div");fx.id="nyFx";fx.setAttribute("aria-hidden","true");
-  fx.innerHTML='<canvas id="nySnow"></canvas><div id="nyGarland"></div><div id="nyDrift"></div>';
-  document.body.append(fx);
-  cv=$("nySnow");g2=cv.getContext("2d");
-  build();last=performance.now();raf=requestAnimationFrame(frame);
-  addEventListener("resize",onResize);
-  btn.setAttribute("aria-pressed","true");btn.textContent="🎄 Новый год: вкл";
-  mute.hidden=false;
-  store.set(KEY,"1");
-  // браузеры разрешают звук только после клика: при восстановлении страницы музыка ждёт нажатия на 🔇
-  setMusic(byClick&&store.get(KEY+"-music")!=="0",false);
-}
-function disable(){
-  if(!on)return;
-  on=false;
-  cancelAnimationFrame(raf);removeEventListener("resize",onResize);
-  document.body.classList.remove("ny");
-  fx&&fx.remove();fx=cv=g2=null;flakes=[];
-  stopMusic();musicOn=false;
-  btn.setAttribute("aria-pressed","false");btn.textContent="🎄 Новый год";
-  mute.hidden=true;
-  store.set(KEY,"0");
-}
-btn.onclick=()=>on?disable():enable(true);
-mute.onclick=()=>setMusic(!musicOn,true);
-if(store.get(KEY)==="1")enable(false);
-})();
 </script>
 </body>
 </html>
