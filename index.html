@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="ru">
 <head>
+<script>
+/* ===== Режим техобслуживания =====
+   MAINTENANCE=true: вместо игры показывается заглушка, пароль преподавателя открывает страницу.
+   MAINTENANCE=false: страница открыта для всех. Пароль хранится только в виде хеша. */
+const MAINTENANCE=true;
+const MAINT_HASH="4fxe74813e";
+const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0,c;i<s.length;i++){c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)};
+(function(){
+  let ok=false;try{ok=localStorage.getItem("pyduel-maint-ok")===MAINT_HASH}catch(e){}
+  if(MAINTENANCE&&!ok)document.documentElement.classList.add("maint");
+})();
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Питон-дуэль</title>
@@ -69,6 +82,12 @@ td{padding:4px 14px 4px 0}
 #lcancel{margin-top:8px;padding:4px 14px}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 @media(max-width:700px){#arena{grid-template-columns:1fr}#players{position:static}}
+/* ===== таймер раунда ===== */
+#phrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#phrow #phase{margin:0}
+#clock{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.5rem;white-space:nowrap}
+#clock.warn{color:orange}
+#clock.low{color:var(--bad)}
 /* ===== комната: возврат, исключение, баннер ===== */
 #banner{background:#d62839;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;margin:0 0 10px}
 .tile{position:relative}
@@ -78,6 +97,9 @@ td{padding:4px 14px 4px 0}
 .hostbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
 .small{padding:4px 12px;font-size:.85rem}
 #gap{width:5em;padding:4px 6px}
+#thVal{font-weight:800;min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
+#readbar{margin:10px 0 0}
+#tlim{font:inherit;padding:4px 8px;border:2px solid var(--blue);border-radius:8px;background:var(--card);color:var(--ink);max-width:100%}
 #resume p{margin:6px 0}
 /* ===== Новый год ===== */
 #file{max-width:100%}
@@ -107,9 +129,32 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
 @keyframes nytw{from{opacity:.5}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.nyb{animation:none}}
 @media print{#nyFx{display:none}}
+/* ===== техобслуживание ===== */
+#maint{display:none}
+html.maint body>*:not(#maint){display:none!important}
+html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:center;justify-content:center;padding:20px;background:#0f1f3d;color:#f1f5ff;text-align:center}
+#maint .box{max-width:420px}
+#maint h2{font-size:2rem;margin:0 0 8px}
+#maint p{margin:6px 0 18px;opacity:.85}
+#maint form{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#maint input{font:inherit;padding:6px 10px;border:2px solid #7fb3ff;border-radius:8px;background:#1a2b50;color:#f1f5ff;width:11em}
+#maint button{font:inherit;padding:6px 14px;border:2px solid #7fb3ff;border-radius:8px;background:#1a2b50;color:#f1f5ff;cursor:pointer}
+#maint .err{color:#ff8c82;font-weight:700;min-height:1.4em;margin:10px 0 0}
 </style>
 </head>
 <body>
+<div id="maint" role="dialog" aria-labelledby="maintT">
+  <div class="box">
+    <h2 id="maintT">🛠 Технические работы</h2>
+    <p>Игра временно недоступна. Загляни чуть позже.</p>
+    <form id="maintForm" autocomplete="off">
+      <input id="maintPw" type="password" placeholder="Пароль" aria-label="Пароль преподавателя" autocomplete="off">
+      <button type="submit">Войти</button>
+    </form>
+    <p class="err" id="maintErr" role="alert"></p>
+  </div>
+</div>
+
 <main>
 <header id="top">
   <h1>Питон-дуэль</h1>
@@ -156,13 +201,26 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
     <fieldset id="topics"><legend>Темы задач</legend></fieldset>
     <p id="hostmsg"></p>
     <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
+    <p><label>Время на обдумывание и ответ:
+      <select id="tlim">
+        <option value="0">как у задачи (45 с вопросы, 150 с код)</option>
+        <option value="30">30 секунд</option><option value="45">45 секунд</option><option value="60">60 секунд</option>
+        <option value="90">90 секунд</option><option value="120">2 минуты</option><option value="180">3 минуты</option><option value="300">5 минут</option>
+      </select></label></p>
     <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через <input type="number" id="gap" min="3" max="120" value="10" inputmode="numeric"> сек.</label></p>
   </div>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
+  <p class="hostbar" id="readbar">
+    <span>Время на чтение задачи:</span>
+    <button type="button" class="small" id="thMinus" aria-label="Меньше на 5 секунд">−5</button>
+    <output id="thVal" aria-live="polite">10 с</output>
+    <button type="button" class="small" id="thPlus" aria-label="Больше на 5 секунд">+5</button>
+    <button type="button" class="small" id="thNow" hidden title="Добавить 5 секунд к чтению прямо сейчас">⏳ +5 с сейчас</button>
+  </p>
   <details id="statbox" hidden><summary>📊 Статистика по раундам</summary><table id="stat"></table><p>⚠ значит, что задачу решили меньше половины играющих.</p></details>
 </section>
 <section id="game" hidden>
-  <p id="phase"></p>
+  <div id="phrow"><p id="phase"></p><span id="clock" aria-hidden="true"></span></div>
   <div class="bar"><i id="fill"></i></div>
   <p id="q"></p>
   <pre id="snippet"></pre>
@@ -421,7 +479,7 @@ const TASKS=[
 {g:"bug",q:"Найди ошибку. Программа выдаёт NameError. Исправь опечатку.",c:"# При вводе Аня должно вывести:\nПривет, Аня",s:'name = input()\nprint("Привет, " + nme)\n',i:"Аня",h:["Макс","Привет, Макс"],e:"Привет, Аня",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name)',w:"Python различает имена: nme и name это две разные переменные."}
 ];
 const $=id=>document.getElementById(id);
-let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0;
+let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0,thinkMs=10000;
 let timerFn,timerId,timerAt=0,timerLeft=0;
 // таймер учителя, который можно ставить на паузу
 function later(fn,ms){clearTimeout(timerId);timerFn=fn;timerAt=Date.now()+ms;timerId=setTimeout(()=>{timerFn=null;fn()},ms)}
@@ -451,9 +509,11 @@ function tiles(){
   layout();
 }
 onresize=layout;
-const limitOf=t=>t.o?45:150;
-// чем быстрее, тем больше: от 1000 до 100, минус 200 за каждую ошибку, но не меньше 50
-const pts=(time,lim,w)=>Math.max(50,Math.round(1000-900*Math.min(time/lim,1))-200*w);
+const limitOf=t=>{const v=+$("tlim").value;return v>0?v:(t.o?45:150)};   // время на ответ: выбор учителя или значение по умолчанию
+// чем быстрее, тем больше: от 10 до 1, минус 2 за каждую ошибку, но решившему не меньше 1.
+// 0 получает только тот, кто задачу не решил (баллы за неё просто не начисляются)
+const pts=(time,lim,w)=>Math.max(1,Math.round(10-9*Math.min(time/lim,1))-2*w);
+function clock(text,cls){const c=$("clock");c.textContent=text;c.className=cls||""}
 function bar(f,color){$("fill").style.width=Math.max(0,Math.min(f,1))*100+"%";$("fill").style.background=color}
 function pick(v,btn){avatar=v;[...$("avs").children].forEach(b=>b.classList.toggle("sel",b===btn))}
 ["🐍","🐱","🦊","🐼","🤖","👾","🚀","🦄"].forEach((v,i)=>{
@@ -930,14 +990,31 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return 
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
   del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let gameTopics=[],banned=[],resumeNote="",saveT=0;
+let readSec=10;
+function setRead(v,save){
+  readSec=Math.max(5,Math.min(120,Math.round(v/5)*5));
+  $("thVal").textContent=readSec+" с";
+  $("thMinus").disabled=readSec<=5;$("thPlus").disabled=readSec>=120;
+  if(save!==false)persist();
+}
+$("thMinus").onclick=()=>setRead(readSec-5);
+$("thPlus").onclick=()=>setRead(readSec+5);
+// продлить чтение в уже идущем раунде: все видят, что таймер «Думаем…» увеличился
+$("thNow").onclick=()=>{
+  if(!live||!H||paused||Date.now()>=H.open)return;
+  const ms=5000;
+  H.open+=ms;H.think+=ms;
+  later(finish,Math.max(0,H.open-Date.now())+(1+H.lim)*1000);
+  all({t:"extend",ms});
+};
 const gapMs=()=>Math.max(3,Math.min(120,Math.round(+$("gap").value)||10))*1000;
 $("gap").onchange=()=>{$("gap").value=gapMs()/1000;persist()};
 
 function snapshot(){
   const ps={};
   for(const [id,p] of Object.entries(players))ps[id]={name:p.name,av:p.av,score:p.score};
-  return {v:1,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,
+  return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
+    ui:{iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -946,14 +1023,15 @@ function persist(now){
   const go=()=>ls.set(HKEY,snapshot());
   if(now)go();else saveT=setTimeout(go,300);
 }
-function resetGame(){players={};history=[];round=-1;live=false;deck=[];banned=[];gameTopics=[];resumeNote="";H=null}
+function resetGame(){setRead(10,false);players={};history=[];round=-1;live=false;deck=[];banned=[];gameTopics=[];resumeNote="";H=null}
 function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;
+  $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
-  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:p.score,off:id!=="host"};
+  const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
+  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host"};
   if(!players.host)players.host={name:myName(),av:avatar,score:0};
   round=typeof s.round==="number"?s.round:-1;
   if(round>=0){deck=TASKS.filter(t=>gameTopics.includes(t.g));if(!deck.length||round>=deck.length)round=-1}
@@ -979,9 +1057,10 @@ function renderResume(){
 /* --- учитель --- */
 const byeT={};
 function roundMsg(id){
-  const o={t:"round",round,total:deck.length,task:publicTask(H.t),opts:H.opts,play:$("iplay").checked};
+  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,play:$("iplay").checked};
   const p=id&&players[id];
-  if(p){o.after=Math.max(0,Date.now()-(H.open-10000));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true}
+  o.think=H.think;
+  if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true}
   return o;
 }
 // вернувшемуся игроку отправляем то, что он пропустил
@@ -1234,9 +1313,9 @@ function startRound(){
   Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
   const opts=t.o&&shuffle(t.o),now=Date.now();
-  H={t,opts,open:now+10000};
+  H={t,opts,open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
   all(roundMsg());persist();
-  later(finish,(11+limitOf(t))*1000);
+  later(finish,H.think+(1+H.lim)*1000);
 }
 $("next").onclick=startRound;
 $("auto").onchange=()=>{if(!$("auto").checked&&!live)cancel()};
@@ -1274,7 +1353,7 @@ function finish(force){
   live=false;cancel();
   const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=pts(p.res,limitOf(t),p.wrong||0);p.score+=n;return p.name+": +"+n});
+  const lines=win.map(p=>{const n=pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n});
   const act=Object.entries(players).filter(([id,p])=>!p.late&&(!p.off||p.res!==undefined)&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
   const okP=act.filter(p=>p.res!==undefined);
   history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
@@ -1295,6 +1374,7 @@ function onClient(m){
   if(m.t==="board"){
     list=m.list;tiles();
   }
+  if(m.t==="extend"){startAt+=m.ms;thinkMs+=m.ms;return}   // учитель добавил время на чтение
   if(m.t==="pause"){
     paused=m.on;$("veil").hidden=!paused;
     if(paused){pausedAt=performance.now();document.activeElement.blur()}
@@ -1313,11 +1393,11 @@ function onClient(m){
   if(m.t==="end"){
     clearInterval(tick);done=true;lock(true);clearTimeout(watch);
     sess.gen++;$("ti").hidden=true;
-    $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");
+    $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");clock("","");$("thNow").hidden=true;
     $("sol").hidden=!m.sol;$("sol").textContent=m.sol||"";
     if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
     if(m.next){
-      $("phase").textContent="Раунд окончен. Скоро следующий";
+      $("phase").textContent="Раунд окончен. Скоро следующий";clock("","");$("thNow").hidden=true;
       const gp=m.gap||10000;
       nextAt=performance.now()+gp;
       tick=setInterval(()=>{if(!paused)bar((nextAt-performance.now())/gp,"var(--blue)")},100);
@@ -1346,18 +1426,21 @@ function onClient(m){
     };
     return b;
   }));
-  startAt=performance.now()+10000-(m.after||0);
+  thinkMs=m.think||10000;
+  startAt=performance.now()+thinkMs-(m.after||0);
   lock(true);
   clearInterval(tick);
   let open=false;
   const step2=()=>{
     const left=(startAt-performance.now())/1000;
-    if(left>0){$("phase").textContent="Думаем…";bar(left/10,"var(--yellow)");return}
-    if(!open){open=true;if(!done){lock(false);cm.focus()}}
+    if(left>0){$("phase").textContent="Думаем…";bar(left/(thinkMs/1000),"var(--yellow)");clock("Старт через "+Math.ceil(left)+" с","");if(isHost)$("thNow").hidden=false;return}
+    if(!open){open=true;if(isHost)$("thNow").hidden=true;if(!done){lock(false);cm.focus()}}
     const lim=task.limit,f=1+left/lim;
     bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
     $("phase").textContent=done?"Идёт раунд":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
-    if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло"}
+    const rest=Math.max(0,Math.ceil(lim+left));
+    clock("⏱ "+Math.floor(rest/60)+":"+String(rest%60).padStart(2,"0"),f>.5?"":f>.2?"warn":"low");
+    if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло";clock("⏱ 0:00","low")}
   };
   step2();tick=setInterval(()=>{if(!paused)step2()},100);
   if(m.solved)solved();
@@ -1571,6 +1654,21 @@ function disable(){
 btn.onclick=()=>on?disable():enable(true);
 mute.onclick=()=>setMusic(!musicOn,true);
 if(store.get(KEY)==="1")enable(false);
+})();
+</script>
+<script>
+/* ===== техобслуживание: проверка пароля ===== */
+(function(){
+  const f=document.getElementById("maintForm");if(!f)return;
+  const pw=document.getElementById("maintPw"),err=document.getElementById("maintErr");
+  if(document.documentElement.classList.contains("maint"))setTimeout(()=>pw.focus(),50);
+  f.onsubmit=e=>{
+    e.preventDefault();
+    if(h53(pw.value.trim())===MAINT_HASH){
+      try{localStorage.setItem("pyduel-maint-ok",MAINT_HASH)}catch(x){}
+      document.documentElement.classList.remove("maint");
+    }else{err.textContent="Неверный пароль";pw.value="";pw.focus()}
+  };
 })();
 </script>
 </body>
