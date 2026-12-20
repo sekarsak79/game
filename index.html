@@ -129,6 +129,13 @@ body.ny section{box-shadow:0 0 0 1px #ffffff22,0 8px 28px #0007}
 @keyframes nytw{from{opacity:.5}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.nyb{animation:none}}
 @media print{#nyFx{display:none}}
+/* ===== режим «Чилл»: без таймера, вместо него танцующие котята ===== */
+#chill{position:fixed;left:12px;bottom:12px;z-index:70;padding:6px 12px;font-size:.9rem}
+#chill[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#17213d}
+#cats{display:none;text-align:center;margin:8px 0}
+#cats iframe{width:140px;height:140px;border:0;border-radius:12px;pointer-events:none}
+body.chill #clock,body.chill #tbar{display:none}
+body.chill #cats{display:block}
 /* ===== техобслуживание ===== */
 #maint{display:none}
 html.maint body>*:not(#maint){display:none!important}
@@ -208,6 +215,9 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
         <option value="90">90 секунд</option><option value="120">2 минуты</option><option value="180">3 минуты</option><option value="300">5 минут</option>
       </select></label></p>
     <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через <input type="number" id="gap" min="3" max="120" value="10" inputmode="numeric"> сек.</label></p>
+    <fieldset id="mods"><legend>🎲 Модификаторы</legend>
+      <label><input type="checkbox" id="mod50"> 50/50: в задачах с вариантами ответов убрать половину неверных</label>
+    </fieldset>
   </div>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
   <p class="hostbar" id="readbar">
@@ -221,7 +231,8 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 </section>
 <section id="game" hidden>
   <div id="phrow"><p id="phase"></p><span id="clock" aria-hidden="true"></span></div>
-  <div class="bar"><i id="fill"></i></div>
+  <div class="bar" id="tbar"><i id="fill"></i></div>
+  <div id="cats" aria-hidden="true"></div>
   <p id="q"></p>
   <pre id="snippet"></pre>
   <div id="opts"></div>
@@ -237,6 +248,7 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 <section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 </div>
 <div><button id="pause" hidden title="Пауза">⏸</button></div>
+<button id="chill" type="button" aria-pressed="false" title="Спокойный режим: таймер скрыт. Баллы не меняются.">🌿 Чилл</button>
 </div>
 </main>
 
@@ -1014,7 +1026,7 @@ function snapshot(){
   const ps={};
   for(const [id,p] of Object.entries(players))ps[id]={name:p.name,av:p.av,score:p.score};
   return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+    ui:{mod50:$("mod50").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1028,6 +1040,7 @@ function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
+  $("mod50").checked=!!u.mod50;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
@@ -1057,7 +1070,7 @@ function renderResume(){
 /* --- учитель --- */
 const byeT={};
 function roundMsg(id){
-  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,play:$("iplay").checked};
+  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,fifty:!!H.fifty,play:$("iplay").checked};
   const p=id&&players[id];
   o.think=H.think;
   if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true}
@@ -1312,8 +1325,13 @@ function startRound(){
   resumeNote="";
   Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
-  const opts=t.o&&shuffle(t.o),now=Date.now();
-  H={t,opts,open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
+  let opts=t.o&&shuffle(t.o),fifty=false;const now=Date.now();
+  if(opts&&$("mod50").checked){
+    // 50/50: убираем половину неверных (округляя вверх: из трёх неверных уходят две)
+    const wrongOpts=opts.filter(v=>v!==t.o[0]),drop=new Set(shuffle(wrongOpts).slice(0,Math.ceil(wrongOpts.length/2)));
+    opts=opts.filter(v=>!drop.has(v));fifty=true;
+  }
+  H={t,opts,fifty,open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
   all(roundMsg());persist();
   later(finish,H.think+(1+H.lim)*1000);
 }
@@ -1408,7 +1426,7 @@ function onClient(m){
   round=m.round;task=m.task;done=isHost&&!m.play;
   $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
   $("final").hidden=true;wrong=m.wrong||0;
-  $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
+  $("q").textContent=(round+1)+"/"+m.total+". "+(m.fifty?"🎯 50/50. ":"")+task.q;
   $("snippet").hidden=false;$("snippet").textContent=task.snippet;
   $("editor").hidden=task.choice;
   cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
@@ -1437,7 +1455,7 @@ function onClient(m){
     if(!open){open=true;if(isHost)$("thNow").hidden=true;if(!done){lock(false);cm.focus()}}
     const lim=task.limit,f=1+left/lim;
     bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
-    $("phase").textContent=done?"Идёт раунд":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
+    $("phase").textContent=done?"Идёт раунд":document.body.classList.contains("chill")?"Решай!":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
     const rest=Math.max(0,Math.ceil(lim+left));
     clock("⏱ "+Math.floor(rest/60)+":"+String(rest%60).padStart(2,"0"),f>.5?"":f>.2?"warn":"low");
     if(f<=0){done=true;lock(true);$("phase").textContent="Время вышло";clock("⏱ 0:00","low")}
@@ -1454,6 +1472,29 @@ function lock(v){
   document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
   cm.setOption("readOnly",v?"nocursor":false);
 }
+</script>
+<script>
+/* ===== Чилл: только у себя на экране прячет таймер. Баллы и время считает учитель как обычно ===== */
+(function(){
+  const KEY="pyduel-chill",b=document.getElementById("chill"),cats=document.getElementById("cats");
+  if(!b||!cats)return;
+  let on=false;
+  try{on=localStorage.getItem(KEY)==="1"}catch(e){}
+  function apply(){
+    document.body.classList.toggle("chill",on);
+    b.setAttribute("aria-pressed",String(on));
+    b.textContent=on?"🌿 Чилл: вкл":"🌿 Чилл";
+    // котята подгружаются только когда режим включён
+    if(on&&!cats.firstChild){
+      const f=document.createElement("iframe");
+      f.src="https://tenor.com/embed/8638417088064838099";
+      f.title="Танцующие котята";f.loading="lazy";f.setAttribute("allowfullscreen","");
+      cats.append(f);
+    }
+  }
+  b.onclick=()=>{on=!on;try{localStorage.setItem(KEY,on?"1":"0")}catch(e){}apply()};
+  apply();
+})();
 </script>
 <script>
 /* ===== Новый год: снег, гирлянды, сугробы и музыка (всё рисуется кодом, ничего не скачивается) ===== */
