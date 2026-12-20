@@ -215,8 +215,11 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
         <option value="90">90 секунд</option><option value="120">2 минуты</option><option value="180">3 минуты</option><option value="300">5 минут</option>
       </select></label></p>
     <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через <input type="number" id="gap" min="3" max="120" value="10" inputmode="numeric"> сек.</label></p>
-    <fieldset id="mods"><legend>🎲 Модификаторы</legend>
-      <label><input type="checkbox" id="mod50"> 50/50: в задачах с вариантами ответов убрать половину неверных</label>
+    <fieldset id="mods"><legend>🎲 Модификаторы (способности игроков, по одному разу за игру)</legend>
+      <label><input type="checkbox" id="mod50"> 🎯 50/50: убрать половину неверных вариантов (задачи с вариантами ответов)</label><br>
+      <label><input type="checkbox" id="modHint"> 💡 Подсказка: показать начало решения (задачи с кодом)</label><br>
+      <label><input type="checkbox" id="modShield"> 🛡 Щит: задача засчитывается как решённая идеально, на максимум баллов (любая задача)</label>
+      <p class="small" style="margin:6px 0 0">В одном раунде игрок может использовать только одну способность, каждую по одному разу за игру.</p>
     </fieldset>
   </div>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
@@ -235,6 +238,10 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
   <div id="cats" aria-hidden="true"></div>
   <p id="q"></p>
   <pre id="snippet"></pre>
+  <p id="abil"><button id="fifty" type="button" hidden title="Один раз за игру: убрать половину неверных вариантов в этой задаче">🎯 50/50</button>
+  <button id="hint" type="button" hidden title="Один раз за игру: показать начало решения">💡 Подсказка</button>
+  <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
+  <pre id="hintbox" hidden></pre>
   <div id="opts"></div>
   <div id="editor">
     <textarea id="src"></textarea>
@@ -1024,9 +1031,9 @@ $("gap").onchange=()=>{$("gap").value=gapMs()/1000;persist()};
 
 function snapshot(){
   const ps={};
-  for(const [id,p] of Object.entries(players))ps[id]={name:p.name,av:p.av,score:p.score};
+  for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used}}
   return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{mod50:$("mod50").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+    ui:{mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1040,11 +1047,11 @@ function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("mod50").checked=!!u.mod50;
+  $("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
-  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host"};
+  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host",used:p.used||(p.used50?{fifty:true}:{})};
   if(!players.host)players.host={name:myName(),av:avatar,score:0};
   round=typeof s.round==="number"?s.round:-1;
   if(round>=0){deck=TASKS.filter(t=>gameTopics.includes(t.g));if(!deck.length||round>=deck.length)round=-1}
@@ -1070,10 +1077,11 @@ function renderResume(){
 /* --- учитель --- */
 const byeT={};
 function roundMsg(id){
-  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,fifty:!!H.fifty,play:$("iplay").checked};
+  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,mods:H.mods,play:$("iplay").checked};
   const p=id&&players[id];
   o.think=H.think;
-  if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true}
+  if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true;
+    o.used={...(p.used||{})};o.modNow=p.modRound===round;if(p.keep)o.opts=p.keep;if(p.hintText)o.hint=p.hintText}
   return o;
 }
 // вернувшемуся игроку отправляем то, что он пропустил
@@ -1272,6 +1280,7 @@ function onHost(id,m){
     const p0=players[id];p0.name=nm;p0.av=av;p0.off=false;
     board();sync(id);return;
   }
+  if(m.t==="mod"){hostMod(id,m);return}
   if(m.t!=="ans")return;
   const p=players[id],now=Date.now();
   // ответ принимается один раз, в свой раунд, не раньше конца «Думаем» и не на паузе
@@ -1280,7 +1289,9 @@ function onHost(id,m){
   if(t.o){
     // вариант ответа: ученик присылает только номер, а правильный ответ знает один хост
     if(!Number.isInteger(m.i)||typeof H.opts[m.i]!=="string")return;
+    if(p.keep&&!p.keep.includes(H.opts[m.i]))return;   // этот вариант убрал 50/50
     if(H.opts[m.i]===t.o[0])return accept(id,p,time);
+    (p.tried||(p.tried=[])).push(H.opts[m.i]);
     p.wrong++;
     return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,text:"Мимо. Попробуй другой вариант, но баллов станет меньше."});
   }
@@ -1293,7 +1304,7 @@ function onHost(id,m){
   const r=round;
   verdictOf(m.code,t,p).catch(()=>undefined).then(v=>{
     judging--;p.busy=false;
-    if(!live||r!==round)return;
+    if(!live||r!==round||p.res!==undefined)return;
     if(v===null)return accept(id,p,time);
     if(v===undefined){
       p.cool=0;
@@ -1303,6 +1314,48 @@ function onHost(id,m){
     const w=Math.max(3,Math.ceil((p.cool-Date.now())/1000));
     reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:w,text:v+"\nПовторить можно через "+w+" с."});
   });
+}
+// Подсказка к задаче с кодом: начало образцового решения, но не весь ответ.
+function hintOf(t){
+  const have=new Set((t.s||"").split("\n").map(x=>x.trim()).filter(Boolean));
+  const all=t.a.split("\n").filter(l=>l.trim()&&!l.trim().startsWith("#"));
+  const fresh=all.filter(l=>!have.has(l.trim())),rem=fresh.length?fresh:all;
+  if(rem.length>=2)return rem.slice(0,Math.ceil(rem.length/2)).join("\n")+"\n# дальше допиши сам";
+  const l=rem[0],k=l.indexOf("("),masked=k>0?l.slice(0,k+1)+"…)":l.slice(0,Math.ceil(l.length/2))+"…";
+  return masked+(t.w?"\n# "+t.w:"");
+}
+// Способности игрока (50/50, подсказка, щит): по одной за раунд, каждая один раз за игру.
+// Всё решает учитель, поэтому подделать это с телефона нельзя.
+function hostMod(id,m){
+  const p=players[id],k=m.k;
+  if(!p||!["fifty","hint","shield"].includes(k))return;
+  if(!live||paused||!H||!H.mods||!H.mods[k]||p.late||m.round!==round||p.res!==undefined||Date.now()<H.open-300)return;
+  const deny=text=>reply(id,{t:"moddeny",round,text});
+  p.used=p.used||{};
+  if(p.modRound===round)return deny("В одном раунде можно использовать только одну способность.");
+  if(p.used[k])return deny("Эта способность уже использована в этой игре.");
+  if(p.busy)return deny("Подожди: твой ответ ещё проверяется.");
+  if(k==="fifty"){
+    if(!H.t.o)return;
+    const left=H.opts.filter(v=>v!==H.t.o[0]&&!(p.tried||[]).includes(v));
+    if(left.length<2)return deny("Неверных вариантов уже мало, способность тут не нужна. Она осталась при тебе.");
+    const drop=new Set(shuffle(left).slice(0,Math.ceil(left.length/2)));
+    p.keep=H.opts.filter(v=>!drop.has(v));
+    p.used.fifty=true;p.modRound=round;p.modKind=k;
+    reply(id,{t:"fifty",round,opts:p.keep});
+  }else if(k==="hint"){
+    if(H.t.o||!H.t.a)return;
+    p.hintText=hintOf(H.t);
+    p.used.hint=true;p.modRound=round;p.modKind=k;
+    reply(id,{t:"hint",round,text:p.hintText});
+  }else{
+    // щит: задача засчитана, баллы по максимуму, как за мгновенный безошибочный ответ
+    p.res=Math.max(0,(Date.now()-H.open)/1000);p.shield=true;
+    p.used.shield=true;p.modRound=round;p.modKind=k;
+    reply(id,{t:"verdict",round,ok:true,shield:true});
+    checkAll();
+  }
+  persist();
 }
 function checkAll(){
   const active=Object.entries(players).filter(([id,p])=>!p.late&&!p.off&&(id!=="host"||$("iplay").checked));
@@ -1318,20 +1371,15 @@ function startRound(){
     if(!d.length){$("hostmsg").textContent="Отметь хотя бы одну тему.";return}
     $("hostmsg").textContent="";
     deck=d;gameTopics=on;history=[];renderStats();lockTopics(true);
-    round=-1;Object.values(players).forEach(p=>p.score=0);board();
+    round=-1;Object.values(players).forEach(p=>{p.score=0;p.used={};delete p.modRound;delete p.modKind});board();
   }
   round++;
   const t=deck[round];
   resumeNote="";
-  Object.values(players).forEach(p=>{delete p.res;delete p.late;p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
+  Object.values(players).forEach(p=>{delete p.res;delete p.late;delete p.keep;delete p.hintText;delete p.shield;p.tried=[];p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
-  let opts=t.o&&shuffle(t.o),fifty=false;const now=Date.now();
-  if(opts&&$("mod50").checked){
-    // 50/50: убираем половину неверных (округляя вверх: из трёх неверных уходят две)
-    const wrongOpts=opts.filter(v=>v!==t.o[0]),drop=new Set(shuffle(wrongOpts).slice(0,Math.ceil(wrongOpts.length/2)));
-    opts=opts.filter(v=>!drop.has(v));fifty=true;
-  }
-  H={t,opts,fifty,open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
+  const opts=t.o&&shuffle(t.o),now=Date.now();
+  H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
   all(roundMsg());persist();
   later(finish,H.think+(1+H.lim)*1000);
 }
@@ -1371,7 +1419,7 @@ function finish(force){
   live=false;cancel();
   const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n});
+  const lines=win.map(p=>{const n=p.shield?10:pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n+(p.shield?" 🛡":"")});
   const act=Object.entries(players).filter(([id,p])=>!p.late&&(!p.off||p.res!==undefined)&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
   const okP=act.filter(p=>p.res!==undefined);
   history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
@@ -1392,6 +1440,26 @@ function onClient(m){
   if(m.t==="board"){
     list=m.list;tiles();
   }
+  if(m.t==="fifty"){
+    if(m.round!==round||done)return;
+    usedMods.fifty=true;modNow=true;
+    [...$("opts").children].forEach(b=>{if(!m.opts.includes(b.textContent))b.hidden=true});
+    modLock(done);
+    $("msg").textContent="🎯 50/50: лишние варианты убраны.";
+    return;
+  }
+  if(m.t==="hint"){
+    if(m.round!==round||done)return;
+    usedMods.hint=true;modNow=true;modLock(done);
+    $("hintbox").hidden=false;$("hintbox").textContent="💡 Подсказка:\n"+m.text;
+    $("msg").textContent="";
+    return;
+  }
+  if(m.t==="moddeny"){
+    if(m.round!==round||done)return;
+    $("msg").textContent=m.text;modLock(done);
+    return;
+  }
   if(m.t==="extend"){startAt+=m.ms;thinkMs+=m.ms;return}   // учитель добавил время на чтение
   if(m.t==="pause"){
     paused=m.on;$("veil").hidden=!paused;
@@ -1403,7 +1471,7 @@ function onClient(m){
     if(m.round!==round||done)return;
     clearTimeout(watch);
     wrong=m.wrong;
-    if(m.ok){solved();return}
+    if(m.ok){if(m.shield){usedMods.shield=true;modNow=true}solved(m.shield);return}
     $("msg").textContent=m.text;
     if(!task.choice)cooldown(m.wait||0);
     return;
@@ -1423,10 +1491,16 @@ function onClient(m){
   }
   if(m.t!=="round")return;
   if(m.after!==undefined&&m.round===round&&task)return;   // повтор для вернувшегося игрока: раунд у него уже открыт
+  if(m.used!==undefined)usedMods=m.used;else if(m.round===0)usedMods={};
+  modNow=!!m.modNow;
   round=m.round;task=m.task;done=isHost&&!m.play;
+  {const mm=m.mods||{};
+   $("fifty").hidden=!(mm.fifty&&m.task.choice);$("hint").hidden=!(mm.hint&&!m.task.choice);$("shield").hidden=!mm.shield;
+   $("hintbox").hidden=!m.hint;$("hintbox").textContent=m.hint?"💡 Подсказка:\n"+m.hint:"";
+   modUI()}
   $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
   $("final").hidden=true;wrong=m.wrong||0;
-  $("q").textContent=(round+1)+"/"+m.total+". "+(m.fifty?"🎯 50/50. ":"")+task.q;
+  $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
   $("snippet").hidden=false;$("snippet").textContent=task.snippet;
   $("editor").hidden=task.choice;
   cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
@@ -1464,12 +1538,23 @@ function onClient(m){
   if(m.solved)solved();
 }
 // Верный ответ подтвердил учитель. Здесь только меняется экран, баллы считает хост.
-function solved(){
+function solved(shield){
   done=true;lock(true);
-  $("msg").textContent="Верно! Ждём остальных.";
+  $("msg").textContent=shield?"🛡 Щит сработал: задача засчитана на максимум. Ждём остальных.":"Верно! Ждём остальных.";
 }
+// способности: по одной за раунд, каждая один раз за игру (всё проверяет учитель)
+const MODS=[["fifty","🎯 50/50"],["hint","💡 Подсказка"],["shield","🛡 Щит"]];
+let usedMods={},modNow=false;
+const modUI=()=>MODS.forEach(([k,l])=>{$(k).textContent=usedMods[k]?l+" (использовано)":l});
+const modLock=v=>{MODS.forEach(([k])=>{$(k).disabled=v||!!usedMods[k]||modNow});modUI()};
+MODS.forEach(([k])=>{$(k).onclick=()=>{
+  if(done||paused||usedMods[k]||modNow||$(k).disabled)return;
+  modLock(true);
+  send({t:"mod",round,k});
+}});
 function lock(v){
   document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
+  modLock(v);
   cm.setOption("readOnly",v?"nocursor":false);
 }
 </script>
