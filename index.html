@@ -19,6 +19,7 @@ const h53=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0,c;i<s.length;i++){c=s.ch
 <title>Питон-дуэль</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.css'">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/codemirror@5.65.16/theme/dracula.css'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/hint/show-hint.css'">
 <style>
 :root{--bg:#eef2fb;--card:#fff;--ink:#17213d;--blue:#3067b5;--yellow:#ffd43b;--ok:#17834a;--bad:#c0362c;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#111a30;--card:#1b2745;--ink:#eef2fb;--blue:#6ea4ee;--ok:#55d08c;--bad:#ff8277}}
@@ -163,6 +164,32 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 #rbxOut .err{color:#ff8277}
 #rbxOut .dim{color:#9aa7c7}
 @media(prefers-reduced-motion:reduce){.rbxp{transition:none!important}}
+
+/* ===== экран задачи: крупное задание, список требований и правая колонка ===== */
+#q{font-size:1.7rem;font-weight:800;line-height:1.3;margin:6px 0 10px;padding:10px 14px;border-left:8px solid var(--yellow);background:rgba(255,212,59,.14);border-radius:0 10px 10px 0}
+#q small{display:block;font-size:.8rem;font-weight:700;opacity:.65;letter-spacing:.05em;margin-bottom:2px}
+#todo{margin:0 0 12px;padding:0;list-style:none;font-size:1.3rem;font-weight:700;line-height:1.35}
+#todo li{position:relative;padding:3px 0 3px 30px}
+#todo li::before{content:"▸";position:absolute;left:8px;color:var(--blue)}
+#gbody{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;align-items:start}
+#gbody.noside{grid-template-columns:minmax(0,1fr)}
+#gside{position:sticky;top:8px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 16px);overflow:auto}
+#gside h3{margin:0 0 6px;font-size:1rem}
+#abil{display:flex;flex-direction:column;gap:8px;margin:0}
+#abil button{text-align:left}
+#hintbox{margin:8px 0 0}
+#cheat{border:2px solid var(--blue);border-radius:10px;padding:8px 10px}
+#cheat summary{font-size:1rem}
+.cheatrow{display:block;width:100%;text-align:left;padding:5px 8px;margin:4px 0;border-width:1px;font-weight:400;line-height:1.25}
+.cheatrow b{display:block;font:700 15px ui-monospace,Consolas,monospace}
+.cheatrow span{display:block;font-size:.8rem;opacity:.8}
+#cheat .small{font-size:.82rem;margin:8px 0 0;opacity:.85}
+.CodeMirror-hints{font:15px ui-monospace,Consolas,monospace;background:#1b2745;color:#fff;border:2px solid var(--blue);border-radius:8px;box-shadow:0 6px 18px #0006;z-index:300;max-height:17em}
+.CodeMirror-hint{color:#fff;padding:3px 10px;border-radius:4px}
+li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
+.hintdesc{font:12px system-ui,sans-serif;opacity:.75;margin-left:14px}
+@media(max-width:980px){#gbody{grid-template-columns:minmax(0,1fr)}#gside{position:static;max-height:none}#q{font-size:1.4rem}}
+#cheatT{max-height:340px;overflow:auto;padding-right:2px}
 </style>
 </head>
 <body>
@@ -231,6 +258,7 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
         <option value="90">90 секунд</option><option value="120">2 минуты</option><option value="180">3 минуты</option><option value="300">5 минут</option>
       </select></label></p>
     <p><label><input type="checkbox" id="auto" checked> Следующий раунд сам через <input type="number" id="gap" min="3" max="120" value="10" inputmode="numeric"> сек.</label></p>
+    <p><label><input type="checkbox" id="assist" checked> Автодополнение и шпаргалка в задачах Roblox</label></p>
     <fieldset id="mods"><legend>🎲 Модификаторы (способности игроков, по одному разу за игру)</legend>
       <label><input type="checkbox" id="mod50"> 🎯 50/50: убрать половину неверных вариантов (задачи с вариантами ответов)</label><br>
       <label><input type="checkbox" id="modHint"> 💡 Подсказка: показать начало решения (задачи с кодом)</label><br>
@@ -252,12 +280,10 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
   <div id="phrow"><p id="phase"></p><span id="clock" aria-hidden="true"></span></div>
   <div class="bar" id="tbar"><i id="fill"></i></div>
   <div id="cats" aria-hidden="true"></div>
+  <div id="gbody"><div id="gmain">
   <p id="q"></p>
+  <ul id="todo" hidden></ul>
   <pre id="snippet"></pre>
-  <p id="abil"><button id="fifty" type="button" hidden title="Один раз за игру: убрать половину неверных вариантов в этой задаче">🎯 50/50</button>
-  <button id="hint" type="button" hidden title="Один раз за игру: показать начало решения">💡 Подсказка</button>
-  <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
-  <pre id="hintbox" hidden></pre>
   <div id="rbx" hidden>
     <div class="rbxrow">
       <figure id="rbxGoalBox" hidden><figcaption id="rbxGoalCap">Нужно получить</figcaption><div class="rbxv" id="rbxGoal"></div></figure>
@@ -274,6 +300,19 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
   </div>
   <p id="msg"></p>
   <pre id="sol" hidden></pre>
+  </div>
+  <aside id="gside" hidden>
+    <div id="abilbox" hidden><h3>⚡ Способности</h3>
+  <p id="abil"><button id="fifty" type="button" hidden title="Один раз за игру: убрать половину неверных вариантов в этой задаче">🎯 50/50</button>
+  <button id="hint" type="button" hidden title="Один раз за игру: показать начало решения">💡 Подсказка</button>
+  <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
+  <pre id="hintbox" hidden></pre>
+    </div>
+    <details id="cheat" open hidden><summary>📖 Шпаргалка: свойства детали</summary>
+      <div id="cheatT"></div>
+      <p class="small">script.Parent это деталь, в которой лежит скрипт. workspace.Имя это деталь по имени. Подсказки в редакторе появляются сами, как в Studio (Ctrl+Пробел вызывает их вручную).</p>
+    </details>
+  </aside></div>
 </section>
 <section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 </div>
@@ -1068,6 +1107,8 @@ end
 <script>window.CodeMirror&&CodeMirror.modes.python||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/lua/lua.min.js"></script>
 <script>window.CodeMirror&&CodeMirror.modes.lua||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/lua/lua.js"><\/script>')</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script>window.CodeMirror&&CodeMirror.showHint||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/hint/show-hint.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 <script>window.CodeMirror&&CodeMirror.defaults.matchBrackets!==undefined||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/matchbrackets.js"><\/script>')</script>
 <script>
@@ -1127,36 +1168,37 @@ const TASKS=[
 // ===== Roblox Studio: свойства деталей (код на Lua) =====
 // r.scene: детали в начале (первая получает скрипт: script.Parent), r.goal: что должно получиться
 // (i: номер детали с нуля, остальные поля: нужные свойства), r.pic: картинка-цель, которую видит ученик.
+// q: короткое задание, d: список «что нужно сделать» (показывается крупно под заданием).
 // a и w работают как у задач по Python.
-{g:"rbx1",q:"Свойства детали. Какая строка делает деталь наполовину прозрачной?",c:RS+"-- нужна одна строка",o:["part.Transparency = 0.5","part.Transparency = 50","part.Opacity = 0.5","part.Transparent = true"],w:"Transparency (прозрачность) бывает от 0 (деталь видна полностью) до 1 (её совсем не видно). 0.5 это ровно посередине."},
-{g:"rbx1",q:"Скрипт лежит внутри детали, поэтому script.Parent это сама деталь. Сделай её наполовину прозрачной.",s:RS,r:{scene:[RP()],pic:[RP({Transparency:.5})],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Свойство задаётся так: деталь.Свойство = значение. Для Transparency значение это число от 0 до 1."},
-{g:"rbx1",q:"Цвета. Какого цвета станет деталь после этой строки?",c:RS+"part.Color = Color3.fromRGB(0, 255, 0)",o:["Зелёного","Красного","Синего","Белого"],w:"В Color3.fromRGB три числа от 0 до 255: сколько красного, зелёного и синего. Здесь включён только зелёный."},
-{g:"rbx1",q:"Покрась деталь в красный цвет через Color3.fromRGB.",s:RS,r:{scene:[RP()],pic:[RP({Color:[255,0,0]})],goal:[{i:0,Color:[255,0,0]}]},n:/Color3\.fromRGB/,a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"255, 0, 0 означает: красного на максимум, зелёного и синего нет."},
-{g:"rbx1",q:"Покрась деталь в цвет \"Bright blue\" через BrickColor.new(...).",s:RS,r:{scene:[RP()],pic:[RP({BrickColor:"Bright blue"})],goal:[{i:0,BrickColor:"Bright blue"}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright blue\")",w:"BrickColor.new принимает название цвета в кавычках. Названия пишутся по-английски, как в Roblox Studio."},
-{g:"rbx1",q:"Переименуй деталь в \"Door\".",s:RS,r:{scene:[RP()],goal:[{i:0,Name:"Door"}]},a:RS+"part.Name = \"Door\"",w:"Имя это текст, поэтому его пишем в кавычках. Название детали внизу картинки изменится."},
-{g:"rbx1",q:"Деталь висит в воздухе, а Anchored у неё false. Что произойдёт, когда игра начнётся?",c:RS+"part.Anchored = false\npart.CanCollide = true",o:["Деталь упадёт и останется лежать на земле","Деталь останется висеть","Деталь пройдёт сквозь землю","Деталь исчезнет"],w:"Если деталь не закреплена (Anchored = false), на неё действует гравитация. CanCollide = true значит, что земля её остановит."},
-{g:"rbx1",q:"Деталь падает. Нажми ▶ Запустить без изменений, посмотри и закрепи её, чтобы она висела на месте.",s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"Anchored = true закрепляет деталь: гравитация и другие детали её не двигают."},
-{g:"rbx1",q:"У детали CanCollide равно false. Что произойдёт, если игрок подойдёт к ней?",c:RS+"part.CanCollide = false",o:["Игрок пройдёт сквозь деталь","Деталь исчезнет","Деталь упадёт","Игрока отбросит назад"],w:"CanCollide отвечает за столкновения. При false деталь видна, но предметы и игроки проходят сквозь неё."},
-{g:"rbx1",q:"Сделай так, чтобы деталь провалилась сквозь землю: отключи столкновения. Нажми ▶ и посмотри.",s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,CanCollide:false}]},a:RS+"part.CanCollide = false",w:"true и false пишутся без кавычек. Без столкновений земля больше не держит деталь."},
-{g:"rbx1",q:"Сделай из детали платформу: размер 12 в длину, 1 в высоту и 12 в ширину.",s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],Size:[12,1,12]})],goal:[{i:0,Size:[12,1,12]}]},a:RS+"part.Size = Vector3.new(12, 1, 12)",w:"Size хранит три числа сразу: x, y и z. Поэтому его задают через Vector3.new(x, y, z)."},
-{g:"rbx1",q:"Сделай деталь неоновой (светящейся) с помощью Enum.Material.",s:RS,r:{scene:[RP()],pic:[RP({Material:"Neon"})],goal:[{i:0,Material:"Neon"}]},a:RS+"part.Material = Enum.Material.Neon",w:"Все материалы лежат в Enum.Material: Plastic, Wood, Metal, Glass, Neon и другие."},
+{g:"rbx1",q:"Какая строка делает деталь наполовину прозрачной?",c:RS+"-- нужна одна строка",o:["part.Transparency = 0.5","part.Transparency = 50","part.Opacity = 0.5","part.Transparent = true"],w:"Transparency (прозрачность) бывает от 0 (деталь видна полностью) до 1 (её совсем не видно). 0.5 это ровно посередине."},
+{g:"rbx1",q:"Сделай деталь наполовину прозрачной.",s:RS,r:{scene:[RP()],pic:[RP({Transparency:.5})],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Свойство задаётся так: деталь.Свойство = значение. Для Transparency значение это число от 0 до 1."},
+{g:"rbx1",q:"Какого цвета станет деталь?",c:RS+"part.Color = Color3.fromRGB(0, 255, 0)",o:["Зелёного","Красного","Синего","Белого"],w:"В Color3.fromRGB три числа от 0 до 255: сколько красного, зелёного и синего. Здесь включён только зелёный."},
+{g:"rbx1",q:"Покрась деталь в красный цвет.",d:["Способ: Color3.fromRGB"],s:RS,r:{scene:[RP()],pic:[RP({Color:[255,0,0]})],goal:[{i:0,Color:[255,0,0]}]},n:/Color3\.fromRGB/,a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"255, 0, 0 означает: красного на максимум, зелёного и синего нет."},
+{g:"rbx1",q:"Покрась деталь в синий цвет.",d:["Способ: BrickColor.new","Цвет: \"Bright blue\""],s:RS,r:{scene:[RP()],pic:[RP({BrickColor:"Bright blue"})],goal:[{i:0,BrickColor:"Bright blue"}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright blue\")",w:"BrickColor.new принимает название цвета в кавычках. Названия пишутся по-английски, как в Roblox Studio."},
+{g:"rbx1",q:"Назови деталь Door.",s:RS,r:{scene:[RP()],goal:[{i:0,Name:"Door"}]},a:RS+"part.Name = \"Door\"",w:"Имя это текст, поэтому его пишем в кавычках. Название детали внизу картинки изменится."},
+{g:"rbx1",q:"Деталь висит в воздухе и не закреплена. Что с ней будет?",c:RS+"part.Anchored = false\npart.CanCollide = true",o:["Деталь упадёт и останется лежать на земле","Деталь останется висеть","Деталь пройдёт сквозь землю","Деталь исчезнет"],w:"Если деталь не закреплена (Anchored = false), на неё действует гравитация. CanCollide = true значит, что земля её остановит."},
+{g:"rbx1",q:"Закрепи деталь, чтобы она не падала.",d:["Сначала нажми ▶ без изменений и посмотри, как она падает"],s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"Anchored = true закрепляет деталь: гравитация и другие детали её не двигают."},
+{g:"rbx1",q:"Что будет, если игрок подойдёт к такой детали?",c:RS+"part.CanCollide = false",o:["Игрок пройдёт сквозь деталь","Деталь исчезнет","Деталь упадёт","Игрока отбросит назад"],w:"CanCollide отвечает за столкновения. При false деталь видна, но предметы и игроки проходят сквозь неё."},
+{g:"rbx1",q:"Сделай так, чтобы деталь проваливалась сквозь землю.",d:["Нажми ▶ и проверь"],s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,CanCollide:false}]},a:RS+"part.CanCollide = false",w:"true и false пишутся без кавычек. Без столкновений земля больше не держит деталь."},
+{g:"rbx1",q:"Сделай платформу.",d:["Размер: 12 × 1 × 12"],s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],Size:[12,1,12]})],goal:[{i:0,Size:[12,1,12]}]},a:RS+"part.Size = Vector3.new(12, 1, 12)",w:"Size хранит три числа сразу: x, y и z. Поэтому его задают через Vector3.new(x, y, z)."},
+{g:"rbx1",q:"Сделай деталь неоновой (светящейся).",s:RS,r:{scene:[RP()],pic:[RP({Material:"Neon"})],goal:[{i:0,Material:"Neon"}]},a:RS+"part.Material = Enum.Material.Neon",w:"Все материалы лежат в Enum.Material: Plastic, Wood, Metal, Glass, Neon и другие."},
 {g:"rbx1",q:"Какой материал у детали на картинке?",r:{pic:[RP({Material:"Wood",Color:[150,100,50],Size:[6,1,3]})]},o:["Enum.Material.Wood","Enum.Material.Metal","Enum.Material.Glass","Enum.Material.Neon"],w:"Wood это дерево: на нём видны волокна и доски."},
-{g:"rbx1",q:"Сделай из детали шар через Enum.PartType.",s:RS,r:{scene:[RP({Size:[4,4,4]})],pic:[RP({Size:[4,4,4],Shape:"Ball"})],goal:[{i:0,Shape:"Ball"}]},a:RS+"part.Shape = Enum.PartType.Ball",w:"Форма хранится в свойстве Shape. Варианты лежат в Enum.PartType: Block, Ball, Cylinder."},
+{g:"rbx1",q:"Сделай из детали шар.",s:RS,r:{scene:[RP({Size:[4,4,4]})],pic:[RP({Size:[4,4,4],Shape:"Ball"})],goal:[{i:0,Shape:"Ball"}]},a:RS+"part.Shape = Enum.PartType.Ball",w:"Форма хранится в свойстве Shape. Варианты лежат в Enum.PartType: Block, Ball, Cylinder."},
 {g:"rbx1",q:"Какая форма у детали на картинке?",r:{pic:[RP({Shape:"Cylinder",Size:[6,3,3],Color:[75,151,75]})]},o:["Enum.PartType.Cylinder","Enum.PartType.Ball","Enum.PartType.Block","Enum.PartType.Wedge"],w:"Cylinder это цилиндр, а Ball это шар. Block это обычная деталь-кирпичик."},
-{g:"rbx1",q:"Подними деталь на высоту 10, а x и z оставь нулевыми.",s:RS,r:{scene:[RP({Position:[0,2,0]})],goal:[{i:0,Position:[0,10,0]}]},a:RS+"part.Position = Vector3.new(0, 10, 0)",w:"Position это координаты центра детали: x, y, z. Высота это y."},
+{g:"rbx1",q:"Подними деталь на высоту 10.",d:["x и z оставь нулевыми"],s:RS,r:{scene:[RP({Position:[0,2,0]})],goal:[{i:0,Position:[0,10,0]}]},a:RS+"part.Position = Vector3.new(0, 10, 0)",w:"Position это координаты центра детали: x, y, z. Высота это y."},
 
-{g:"rbx2",q:"Сделай лаву: цвет BrickColor \"Bright orange\", материал Neon, размер 16 на 1 на 16.",s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]})],goal:[{i:0,BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright orange\")\npart.Material = Enum.Material.Neon\npart.Size = Vector3.new(16, 1, 16)",w:"Каждое свойство меняется отдельной строкой. Порядок строк не важен."},
-{g:"rbx2",q:"Сделай невидимую стену: деталь не видна (Transparency), игроки не проходят сквозь неё (CanCollide) и она не падает (Anchored).",s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,1],Anchored:false,CanCollide:false})],goal:[{i:0,Transparency:1,CanCollide:true,Anchored:true}]},a:RS+"part.Transparency = 1\npart.CanCollide = true\npart.Anchored = true",w:"Невидимые стены часто ставят на краю карты: их не видно, но пройти сквозь них нельзя."},
-{g:"rbx2",q:"Сделай стеклянное окно: материал Glass, Transparency 0.3, цвет Color3.fromRGB(170, 215, 255).",s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,.5]})],pic:[RP({Position:[0,3,0],Size:[8,6,.5],Material:"Glass",Transparency:.3,Color:[170,215,255]})],goal:[{i:0,Material:"Glass",Transparency:.3,Color:[170,215,255]}]},a:RS+"part.Material = Enum.Material.Glass\npart.Transparency = 0.3\npart.Color = Color3.fromRGB(170, 215, 255)",w:"Материал Glass уже делает деталь стеклянной, а Transparency добавляет прозрачность."},
-{g:"rbx2",q:"Светофор. Три детали уже на сцене: Light1, Light2 и Light3. Покрась их через BrickColor.new в \"Bright red\", \"Bright yellow\" и \"Bright green\".",s:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\n",r:{scene:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3]})],pic:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright red"}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright yellow"}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright green"})],goal:[{i:0,BrickColor:"Bright red"},{i:1,BrickColor:"Bright yellow"},{i:2,BrickColor:"Bright green"}]},n:/BrickColor\.new/,a:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\nlight1.BrickColor = BrickColor.new(\"Bright red\")\nlight2.BrickColor = BrickColor.new(\"Bright yellow\")\nlight3.BrickColor = BrickColor.new(\"Bright green\")",w:"workspace.Имя находит деталь по имени. Для каждой детали своя переменная и свои строки."},
-{g:"rbx2",q:"Построй деревянный мост: назови деталь \"Bridge\", размер 20 на 1 на 6, материал Wood, и закрепи её.",s:RS,r:{scene:[RP({Position:[0,3,0],Anchored:false})],goal:[{i:0,Name:"Bridge",Size:[20,1,6],Material:"Wood",Anchored:true}]},a:RS+"part.Name = \"Bridge\"\npart.Size = Vector3.new(20, 1, 6)\npart.Material = Enum.Material.Wood\npart.Anchored = true",w:"Четыре свойства, четыре строки. Имя в кавычках, размер через Vector3.new, материал из Enum.Material, Anchored без кавычек."},
-{g:"rbx2",q:"Сделай ловушку-призрак: красная (Color3.fromRGB(255, 0, 0)), почти прозрачная (Transparency 0.7), проходимая (CanCollide) и закреплённая (Anchored).",s:RS,r:{scene:[RP({Anchored:false})],goal:[{i:0,Color:[255,0,0],Transparency:.7,CanCollide:false,Anchored:true}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)\npart.Transparency = 0.7\npart.CanCollide = false\npart.Anchored = true",w:"Если не закрепить такую деталь, она упадёт: земля её не держит, ведь столкновений нет."},
+{g:"rbx2",q:"Сделай лаву.",d:["Цвет: BrickColor.new(\"Bright orange\")","Материал: Neon","Размер: 16 × 1 × 16"],s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]})],goal:[{i:0,BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright orange\")\npart.Material = Enum.Material.Neon\npart.Size = Vector3.new(16, 1, 16)",w:"Каждое свойство меняется отдельной строкой. Порядок строк не важен."},
+{g:"rbx2",q:"Сделай невидимую стену.",d:["Деталь не видно","Сквозь неё нельзя пройти","Она не падает"],s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,1],Anchored:false,CanCollide:false})],goal:[{i:0,Transparency:1,CanCollide:true,Anchored:true}]},a:RS+"part.Transparency = 1\npart.CanCollide = true\npart.Anchored = true",w:"Невидимые стены часто ставят на краю карты: их не видно, но пройти сквозь них нельзя."},
+{g:"rbx2",q:"Сделай стеклянное окно.",d:["Материал: Glass","Прозрачность: 0.3","Цвет: Color3.fromRGB(170, 215, 255)"],s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,.5]})],pic:[RP({Position:[0,3,0],Size:[8,6,.5],Material:"Glass",Transparency:.3,Color:[170,215,255]})],goal:[{i:0,Material:"Glass",Transparency:.3,Color:[170,215,255]}]},a:RS+"part.Material = Enum.Material.Glass\npart.Transparency = 0.3\npart.Color = Color3.fromRGB(170, 215, 255)",w:"Материал Glass уже делает деталь стеклянной, а Transparency добавляет прозрачность."},
+{g:"rbx2",q:"Покрась светофор.",d:["Способ: BrickColor.new","Light1: \"Bright red\"","Light2: \"Bright yellow\"","Light3: \"Bright green\""],s:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\n",r:{scene:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3]})],pic:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright red"}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright yellow"}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright green"})],goal:[{i:0,BrickColor:"Bright red"},{i:1,BrickColor:"Bright yellow"},{i:2,BrickColor:"Bright green"}]},n:/BrickColor\.new/,a:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\nlight1.BrickColor = BrickColor.new(\"Bright red\")\nlight2.BrickColor = BrickColor.new(\"Bright yellow\")\nlight3.BrickColor = BrickColor.new(\"Bright green\")",w:"workspace.Имя находит деталь по имени. Для каждой детали своя переменная и свои строки."},
+{g:"rbx2",q:"Построй деревянный мост.",d:["Имя: Bridge","Размер: 20 × 1 × 6","Материал: Wood","Деталь закреплена"],s:RS,r:{scene:[RP({Position:[0,3,0],Anchored:false})],goal:[{i:0,Name:"Bridge",Size:[20,1,6],Material:"Wood",Anchored:true}]},a:RS+"part.Name = \"Bridge\"\npart.Size = Vector3.new(20, 1, 6)\npart.Material = Enum.Material.Wood\npart.Anchored = true",w:"Четыре свойства, четыре строки. Имя в кавычках, размер через Vector3.new, материал из Enum.Material, Anchored без кавычек."},
+{g:"rbx2",q:"Сделай ловушку-призрак.",d:["Цвет: Color3.fromRGB(255, 0, 0)","Прозрачность: 0.7","Сквозь неё можно пройти","Деталь закреплена"],s:RS,r:{scene:[RP({Anchored:false})],goal:[{i:0,Color:[255,0,0],Transparency:.7,CanCollide:false,Anchored:true}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)\npart.Transparency = 0.7\npart.CanCollide = false\npart.Anchored = true",w:"Если не закрепить такую деталь, она упадёт: земля её не держит, ведь столкновений нет."},
 
-{g:"rbx3",q:"Найди ошибку. Деталь должна стать наполовину прозрачной, но скрипт выдаёт ошибку. Исправь его.",s:RS+"part.transparency = 0.5",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"В Lua большие и маленькие буквы это разные буквы. Свойство называется Transparency с большой буквы."},
-{g:"rbx3",q:"Найди ошибку. Деталь должна стать наполовину прозрачной, но скрипт выдаёт ошибку про тип значения.",s:RS+"part.Transparency = \"0.5\"",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Число пишется без кавычек. В кавычках это текст, а Transparency ждёт число."},
-{g:"rbx3",q:"Найди ошибку. Деталь должна стать красной, но скрипт даже не запускается.",s:RS+"part.Color = (255, 0, 0)",r:{scene:[RP()],goal:[{i:0,Color:[255,0,0]}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"Скобки с тремя числами сами по себе не цвет. Цвет создаёт Color3.fromRGB(...)."},
-{g:"rbx3",q:"Найди ошибку. Деталь должна висеть на месте, но скрипт выдаёт ошибку.",s:RS+"part.Anchored = \"true\"",r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"true и false пишутся без кавычек. В кавычках это был бы просто текст."},
-{g:"rbx3",q:"Найди ошибку. Нужно сделать деталь длиннее (по x размер 10, остальное как было), но скрипт выдаёт ошибку.",s:RS+"part.Size.X = 10",r:{scene:[RP({Position:[0,.5,0]})],goal:[{i:0,Size:[10,1,2]}]},a:RS+"part.Size = Vector3.new(10, 1, 2)",w:"Часть размера (Size.X) менять нельзя. Size задаётся целиком новым Vector3.new(x, y, z)."},
+{g:"rbx3",q:"Найди ошибку и исправь скрипт.",d:["Деталь должна стать наполовину прозрачной","Сейчас скрипт выдаёт ошибку"],s:RS+"part.transparency = 0.5",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"В Lua большие и маленькие буквы это разные буквы. Свойство называется Transparency с большой буквы."},
+{g:"rbx3",q:"Найди ошибку и исправь скрипт.",d:["Деталь должна стать наполовину прозрачной","Сейчас скрипт выдаёт ошибку про тип значения"],s:RS+"part.Transparency = \"0.5\"",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Число пишется без кавычек. В кавычках это текст, а Transparency ждёт число."},
+{g:"rbx3",q:"Найди ошибку и исправь скрипт.",d:["Деталь должна стать красной","Сейчас скрипт даже не запускается"],s:RS+"part.Color = (255, 0, 0)",r:{scene:[RP()],goal:[{i:0,Color:[255,0,0]}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"Скобки с тремя числами сами по себе не цвет. Цвет создаёт Color3.fromRGB(...)."},
+{g:"rbx3",q:"Найди ошибку и исправь скрипт.",d:["Деталь должна висеть на месте","Сейчас скрипт выдаёт ошибку"],s:RS+"part.Anchored = \"true\"",r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"true и false пишутся без кавычек. В кавычках это был бы просто текст."},
+{g:"rbx3",q:"Найди ошибку и исправь скрипт.",d:["Деталь должна стать длиннее: по x размер 10","Высота 1 и ширина 2 остаются прежними"],s:RS+"part.Size.X = 10",r:{scene:[RP({Position:[0,.5,0]})],goal:[{i:0,Size:[10,1,2]}]},a:RS+"part.Size = Vector3.new(10, 1, 2)",w:"Часть размера (Size.X) менять нельзя. Size задаётся целиком новым Vector3.new(x, y, z)."},
 ];
 const $=id=>document.getElementById(id);
 let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0,thinkMs=10000;
@@ -1695,7 +1737,7 @@ function snapshot(){
   const ps={};
   for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used}}
   return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+    ui:{assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1709,7 +1751,7 @@ function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
+  $("assist").checked=u.assist!==false;$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
@@ -1897,7 +1939,7 @@ function board(){
 
 // Что видит ученик: условие, заготовка и ввод. Ответы, проверки и решения остаются только у учителя.
 function publicTask(t){
-  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t),
+  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t),todo:t.d||null,
     rbx:t.r?{scene:t.r.scene||[],pic:t.r.pic||null,sp:t.r.sp===undefined?0:t.r.sp}:undefined};
 }
 const hiddenTests=t=>!t.h?[]:typeof t.h[0]==="string"?[t.h]:t.h;
@@ -2044,7 +2086,7 @@ function startRound(){
   Object.values(players).forEach(p=>{delete p.res;delete p.late;delete p.keep;delete p.hintText;delete p.shield;p.tried=[];p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
   const opts=t.o&&shuffle(t.o),now=Date.now();
-  H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
+  H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked,assist:$("assist").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
   all(roundMsg());persist();
   later(finish,H.think+(1+H.lim)*1000);
 }
@@ -2159,13 +2201,13 @@ function onClient(m){
   if(m.used!==undefined)usedMods=m.used;else if(m.round===0)usedMods={};
   modNow=!!m.modNow;
   round=m.round;task=m.task;done=isHost&&!m.play;
-  {const mm=m.mods||{};
+  {const mm=m.mods||{};curMods=mm;
    $("fifty").hidden=!(mm.fifty&&m.task.choice);$("hint").hidden=!(mm.hint&&!m.task.choice);$("shield").hidden=!mm.shield;
    $("hintbox").hidden=!m.hint;$("hintbox").textContent=m.hint?"💡 Подсказка:\n"+m.hint:"";
    modUI()}
   $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
   $("final").hidden=true;wrong=m.wrong||0;
-  $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
+  $("q").replaceChildren(Object.assign(document.createElement("small"),{textContent:"Задание "+(round+1)+" из "+m.total}),task.q);renderTodo(task.todo);
   $("snippet").hidden=!task.snippet;$("snippet").textContent=task.snippet;
   $("editor").hidden=task.choice;
   cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
@@ -2228,7 +2270,9 @@ function lock(v){
 /* ===== Roblox: 3D-превью деталей (чистый CSS, без библиотек) ===== */
 const RBX_DEF={Name:"Part",Color:[163,162,165],BrickColor:"Medium stone grey",Transparency:0,Reflectance:0,Material:"Plastic",Shape:"Block",
   Size:[4,1,2],Position:[0,0.5,0],Orientation:[0,0,0],Anchored:false,CanCollide:true,CanTouch:true,CastShadow:true};
-const rbxFill=p=>({...RBX_DEF,...p});
+// цвета BrickColor (та же палитра, что в Lua-части)
+const RBX_PAL={"White":[242,243,243],"Medium stone grey":[163,162,165],"Dark stone grey":[99,95,98],"Black":[27,42,53],"Really black":[17,17,17],"Bright red":[196,40,28],"Really red":[255,0,0],"Bright blue":[13,105,172],"Really blue":[0,0,255],"Navy blue":[0,32,96],"Bright yellow":[245,205,48],"New Yeller":[255,255,0],"Bright green":[75,151,75],"Dark green":[40,127,71],"Lime green":[0,255,0],"Bright orange":[218,133,65],"Bright violet":[107,50,124],"Hot pink":[255,0,191],"Brown":[124,92,70],"Teal":[18,238,212]};
+const rbxFill=p=>{const o={...RBX_DEF,...p};if(p.BrickColor&&!p.Color&&RBX_PAL[p.BrickColor])o.Color=RBX_PAL[p.BrickColor];return o};
 // как выглядит материал: слои фона поверх цвета детали
 const RBX_MAT={
   SmoothPlastic:"linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,0) 55%)",
@@ -2425,6 +2469,109 @@ function callLua(code,scene,sp){
   luaChain=p.catch(()=>{});
   return p;
 }
+// ----- справочник: им пользуются и автодополнение, и шпаргалка, и подсказка про опечатки -----
+const LUA_PROPS=[
+  ["Name","имя детали","текст в кавычках"],
+  ["Transparency","прозрачность","число от 0 до 1"],
+  ["Reflectance","блеск","число от 0 до 1"],
+  ["Color","цвет","Color3.fromRGB(r, g, b)"],
+  ["BrickColor","цвет по названию","BrickColor.new(\"Bright red\")"],
+  ["Material","материал","Enum.Material.Neon"],
+  ["Shape","форма","Enum.PartType.Ball"],
+  ["Size","размер","Vector3.new(x, y, z)"],
+  ["Position","положение","Vector3.new(x, y, z)"],
+  ["Orientation","поворот в градусах","Vector3.new(x, y, z)"],
+  ["Anchored","закреплена на месте","true или false"],
+  ["CanCollide","твёрдая, нельзя пройти сквозь","true или false"],
+  ["CastShadow","отбрасывает тень","true или false"],
+  ["Parent","где лежит деталь","workspace"]];
+const LUA_METHODS=[["Destroy","удалить деталь"],["Clone","сделать копию"],["FindFirstChild","найти по имени"],["GetChildren","список вложенных объектов"]];
+const LUA_MATERIALS="Plastic SmoothPlastic Neon Glass Wood WoodPlanks Metal DiamondPlate Foil Grass Sand Brick Concrete Granite Marble Slate Cobblestone Ice ForceField Fabric".split(" ");
+const LUA_COLORS=["White","Black","Really black","Bright red","Really red","Bright blue","Really blue","Navy blue","Bright yellow","New Yeller","Bright green","Dark green","Lime green","Bright orange","Bright violet","Hot pink","Brown","Teal","Medium stone grey","Dark stone grey"];
+const LUA_NS={
+  "Enum":[["Material","материалы"],["PartType","формы деталей"]],
+  "Enum.Material":LUA_MATERIALS.map(n=>[n,""]),
+  "Enum.PartType":[["Ball","шар"],["Block","кирпичик"],["Cylinder","цилиндр"]],
+  "Color3":[["fromRGB","три числа от 0 до 255"],["new","три числа от 0 до 1"],["fromHSV","оттенок, насыщенность, яркость"],["fromHex","строка вида \"#FF0000\""]],
+  "Vector3":[["new","три числа: x, y, z"],["zero","0, 0, 0"],["one","1, 1, 1"]],
+  "BrickColor":[["new","цвет по названию"],["Red",""],["Blue",""],["Green",""],["Yellow",""],["White",""],["Black",""],["Gray",""]],
+  "Instance":[["new","создать новый объект"]],
+  "math":["floor","ceil","abs","max","min","sqrt","random","round","clamp","pi"].map(n=>[n,""])};
+const LUA_VEC={Size:1,Position:1,Orientation:1,Rotation:1};
+const LUA_VALUES={
+  Color:[["Color3.fromRGB(","три числа от 0 до 255"],["Color3.new(","три числа от 0 до 1"]],
+  BrickColor:[["BrickColor.new(","цвет по названию"]],
+  Material:[["Enum.Material.","материал"]],Shape:[["Enum.PartType.","форма"]],
+  Size:[["Vector3.new(","x, y, z"]],Position:[["Vector3.new(","x, y, z"]],Orientation:[["Vector3.new(","x, y, z"]],Rotation:[["Vector3.new(","x, y, z"]],
+  Anchored:[["true",""],["false",""]],CanCollide:[["true",""],["false",""]],CanTouch:[["true",""],["false",""]],CastShadow:[["true",""],["false",""]],
+  Parent:[["workspace",""]]};
+const LUA_GLOBALS=[["workspace","все детали игры"],["script","этот скрипт"],["game",""],["Instance","создание объектов"],["Vector3","x, y, z"],["Color3","цвета"],["BrickColor","цвета по названию"],["Enum","материалы и формы"],["print","вывести текст"],["wait","подождать"],["math","числа"],["local","создать переменную"],["true",""],["false",""],["nil",""],["if",""],["then",""],["else",""],["elseif",""],["end",""],["for",""],["while",""],["do",""],["function",""],["return",""],["not",""],["and",""],["or",""]];
+let assistOn=false,curMods={};
+const hintRender=(el,_,d)=>{const b=document.createElement("b");b.textContent=d.text;el.append(b);if(d.desc){const s=document.createElement("span");s.className="hintdesc";s.textContent=d.desc;el.append(s)}};
+// список подсказок для места, где стоит курсор (как в Roblox Studio)
+function luaComplete(c){
+  const cur=c.getCursor(),line=c.getLine(cur.line).slice(0,cur.ch);
+  const mk=(items,pre)=>{
+    const p=pre.toLowerCase(),list=items.filter(([n])=>n.toLowerCase().startsWith(p)&&n!==pre).map(([n,d])=>({text:n,desc:d,render:hintRender}));
+    return list.length?{list,from:CodeMirror.Pos(cur.line,cur.ch-pre.length),to:cur}:null;
+  };
+  let m;
+  if(m=line.match(/BrickColor\.new\(\s*(["'])([^"']*)$/))return mk(LUA_COLORS.map(n=>[n,""]),m[2]);
+  if(/--/.test(line)||(line.match(/"/g)||[]).length%2||(line.match(/'/g)||[]).length%2)return null;
+  if(m=line.match(/([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)([.:])(\w*)$/)){
+    const path=m[1],last=path.split(".").pop(),names=((task&&task.rbx&&task.rbx.scene)||[]).map(p=>[p.Name||"Part","деталь на сцене"]);
+    let items=null;
+    if(m[2]===":")items=LUA_METHODS;
+    else if(LUA_NS[path])items=LUA_NS[path];
+    else if(path==="workspace")items=[...names,["FindFirstChild","найти по имени"],["GetChildren","список вложенных объектов"]];
+    else if(path==="game")items=[["Workspace","рабочее пространство"],["GetService","получить службу"]];
+    else if(path==="script")items=[["Parent","деталь, в которой лежит скрипт"],["Name","имя скрипта"]];
+    else if(LUA_VEC[last])items=[["X",""],["Y",""],["Z",""],["Magnitude","длина вектора"]];
+    else if(last==="Color")items=[["R",""],["G",""],["B",""]];
+    else if(last==="BrickColor")items=[["Name","название цвета"],["Color","цвет"]];
+    else if(/^(string|table|os|coroutine|utf8|task)$/.test(path)||(LUA_PROPS.some(([n])=>n===last)&&last!=="Parent"))items=null;
+    else items=LUA_PROPS.map(([n,d])=>[n,d]);
+    return items?mk(items,m[3]):null;
+  }
+  if(m=line.match(/\.(\w+)\s*=\s*(\w*)$/)){const v=LUA_VALUES[m[1]];if(v)return mk(v,m[2])}
+  if((m=line.match(/(^|[^\w.:"'])([A-Za-z_]\w*)$/))&&!/\b(local|function)\s+\w*$/.test(line)){
+    const have=new Set(),loc=[];
+    for(const x of c.getValue().matchAll(/\blocal\s+([A-Za-z_]\w*)/g))if(!have.has(x[1])){have.add(x[1]);loc.push([x[1],"переменная"])}
+    return mk([...loc,...LUA_GLOBALS],m[2]);
+  }
+  return null;
+}
+const HINT_OPTS={hint:luaComplete,completeSingle:false,closeCharacters:/[\s()\[\]{};>,]/};
+cm.on("inputRead",(c,ch)=>{
+  if(!assistOn||ch.origin!=="+input"||c.state.completionActive||typeof c.showHint!=="function")return;
+  if(/[\w.:"']/.test(ch.text[0]||""))c.showHint(HINT_OPTS);
+});
+cm.addKeyMap({"Ctrl-Space":c=>assistOn&&typeof c.showHint==="function"?c.showHint(HINT_OPTS):CodeMirror.Pass});
+// шпаргалка: нажми на строку, и название свойства вставится в код
+(function(){
+  const box=$("cheatT");
+  LUA_PROPS.filter(p=>p[0]!=="Parent").forEach(([n,d,v])=>{
+    const b=document.createElement("button");
+    b.type="button";b.className="cheatrow";b.title="Нажми, чтобы вставить "+n+" в код";
+    const t=document.createElement("b"),s=document.createElement("span");
+    t.textContent=n;s.textContent=d+" · "+v;
+    b.append(t,s);
+    b.onclick=()=>{if(cm.getOption("readOnly"))return;cm.replaceSelection(n);cm.focus()};
+    box.append(b);
+  });
+})();
+function renderTodo(items){
+  const u=$("todo");u.replaceChildren();
+  (items||[]).forEach(x=>{const li=document.createElement("li");li.textContent=x;u.append(li)});
+  u.hidden=!(items&&items.length);
+}
+// правая колонка: способности, подсказка и шпаргалка. Если в ней ничего нет, она прячется
+function sideUpdate(){
+  const ab=["fifty","hint","shield"].some(k=>!$(k).hidden);
+  $("abilbox").hidden=!ab;
+  const any=ab||!$("cheat").hidden;
+  $("gside").hidden=!any;$("gbody").classList.toggle("noside",!any);
+}
 // понятная подсказка к частым ошибкам Roblox/Lua
 function luaHint(e){
   const x=String(e);
@@ -2435,7 +2582,14 @@ function luaHint(e){
     :/attempt to (index|call) a nil value/.test(x)?"Ты обращаешься к тому, чего нет (nil). Проверь имя детали и скобки."
     :/expected near|unexpected symbol|<eof>|malformed number|unfinished string|'end' expected/.test(x)?"Ошибка в записи кода: проверь скобки, кавычки, знак = и слово end. Номер строки указан в начале сообщения."
     :"";
-  return h?"\n💡 "+h:"";
+  let near="";
+  const bad=x.match(/(\w+) is not a valid member of Part/);
+  if(bad){
+    const w=bad[1].toLowerCase(),lev=(a,b)=>{const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]};
+    const best=LUA_PROPS.map(([n])=>[n,lev(w,n.toLowerCase())]).sort((a,b)=>a[1]-b[1])[0];
+    if(best&&best[1]<=2)near="\n💡 Может быть, ты хотел написать "+best[0]+"?";
+  }
+  return near||(h?"\n💡 "+h:"");
 }
 const luaCode=c=>c.replace(/--.*$/gm,"");   // без комментариев
 const RBX_TOL={Color:2,Orientation:1};
@@ -2473,6 +2627,9 @@ function rbxPrep(){
   $("rbx").hidden=!r;
   $("term").hidden=!!r;$("rbxOut").hidden=!(r&&code);
   cm.setOption("mode",r?"lua":"python");
+  assistOn=!!(r&&code&&curMods.assist!==false);
+  $("cheat").hidden=!assistOn;
+  sideUpdate();
   if(!r)return;
   luaWarm();
   $("rbxViewBox").hidden=!code;
@@ -2480,8 +2637,8 @@ function rbxPrep(){
   $("rbxGoalCap").textContent=code?"Нужно получить":"Смотри на картинку";
   if(code)rbxRender($("rbxView"),r.scene,{fall:false});
   if(r.pic)rbxRender($("rbxGoal"),r.pic,{fall:false});
-  $("rbxOut").className="";$("rbxOut").textContent="";
-  $("given").textContent=code?"Нажми ▶ Запустить: справа появится твоя деталь, а ниже сообщения и ошибки. Свойства задаются так: part.Свойство = значение.":"";
+  $("rbxOut").className="dim";$("rbxOut").textContent="Здесь появятся сообщения и ошибки.";
+  $("given").textContent=code?"▶ Запустить покажет результат в окне «Твоя деталь». Свойство задают так: part.Свойство = значение.":"";
 }
 async function rbxTry(){
   if(done||paused||$("try").disabled)return;
