@@ -147,6 +147,22 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 #maint input{font:inherit;padding:6px 10px;border:2px solid #7fb3ff;border-radius:8px;background:#1a2b50;color:#f1f5ff;width:11em}
 #maint button{font:inherit;padding:6px 14px;border:2px solid #7fb3ff;border-radius:8px;background:#1a2b50;color:#f1f5ff;cursor:pointer}
 #maint .err{color:#ff8c82;font-weight:700;min-height:1.4em;margin:10px 0 0}
+/* ===== Roblox: превью деталей ===== */
+#rbx{margin:8px 0}
+.rbxrow{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.rbxrow figure{margin:0;flex:1 1 260px;max-width:380px}
+.rbxrow figcaption{font-weight:800;font-size:.95rem;margin:0 0 4px}
+.rbxv{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:12px;border:2px solid var(--blue);background:linear-gradient(#7fc1f2,#e3f3fc 72%);isolation:isolate}
+.rbxs{position:absolute;left:50%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-24deg) rotateY(-38deg)}
+.rbxfloor{position:absolute;transform:rotateX(90deg);background-color:#7b8089;background-image:linear-gradient(rgba(255,255,255,.18) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.18) 1px,transparent 1px);box-shadow:0 0 0 2px #5d6169}
+.rbxp{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.rbxf{position:absolute;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.rbxsh{position:absolute;transform:rotateX(90deg) translateZ(.5px);background:#000;border-radius:6px;filter:blur(3px)}
+.rbxleg{position:absolute;left:8px;right:8px;bottom:6px;font:700 13px/1.3 system-ui,sans-serif;color:#17213d;text-shadow:0 0 4px #fff,0 0 4px #fff;pointer-events:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#rbxOut{background:#17213d;color:#fff;padding:10px 12px;border-radius:8px;border-left:8px solid var(--yellow);margin:8px 0;min-height:44px;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:16px/1.5 ui-monospace,Consolas,monospace}
+#rbxOut .err{color:#ff8277}
+#rbxOut .dim{color:#9aa7c7}
+@media(prefers-reduced-motion:reduce){.rbxp{transition:none!important}}
 </style>
 </head>
 <body>
@@ -242,12 +258,19 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
   <button id="hint" type="button" hidden title="Один раз за игру: показать начало решения">💡 Подсказка</button>
   <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
   <pre id="hintbox" hidden></pre>
+  <div id="rbx" hidden>
+    <div class="rbxrow">
+      <figure id="rbxGoalBox" hidden><figcaption id="rbxGoalCap">Нужно получить</figcaption><div class="rbxv" id="rbxGoal"></div></figure>
+      <figure id="rbxViewBox"><figcaption>Твоя деталь</figcaption><div class="rbxv" id="rbxView"></div></figure>
+    </div>
+  </div>
   <div id="opts"></div>
   <div id="editor">
     <textarea id="src"></textarea>
     <button id="try">▶ Запустить</button> <button class="main" id="run">Отправить ответ (Ctrl+Enter)</button>
     <p id="given"></p>
     <div id="term" aria-live="polite"><span id="tt"></span><span id="te"></span><input id="ti" hidden autocomplete="off" spellcheck="false" aria-label="Ввод для input()"></div>
+    <pre id="rbxOut" hidden aria-live="polite"></pre>
   </div>
   <p id="msg"></p>
   <pre id="sol" hidden></pre>
@@ -437,11 +460,614 @@ def run(code, inputs_json, seed):
         err = None
     return json.dumps({"out": "".join(out), "term": "".join(term), "need": st["need"], "err": err})
 </script>
+<script type="text/plain" id="luaWorkerSrc">
+self.window=self;   // fengari-web ждёт window, а в воркере его нет
+const CDNS=["https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js","https://unpkg.com/fengari-web@0.1.4/dist/fengari-web.js"];
+let loaded=false,PRE="";
+for(const u of CDNS){try{importScripts(u);if(self.fengari){loaded=true;break}}catch(e){}}
+// Каждый запуск идёт в новом «чистом» Lua: ничего не остаётся от прошлого кода
+function runLua(code,scene,sp){
+  const {lua,lauxlib,lualib,to_luastring,to_jsstring}=self.fengari;
+  const L=lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(L);
+  const src=to_luastring(PRE);
+  if(lauxlib.luaL_loadbuffer(L,src,src.length,to_luastring("=rbx"))!==0||lua.lua_pcall(L,0,1,0)!==0)
+    throw new Error(to_jsstring(lua.lua_tostring(L,-1)));
+  lua.lua_pushstring(L,to_luastring(code));
+  lua.lua_pushstring(L,to_luastring(scene));
+  if(sp===undefined||sp===null)lua.lua_pushnil(L);else lua.lua_pushinteger(L,sp);
+  if(lua.lua_pcall(L,3,1,0)!==0)throw new Error(to_jsstring(lua.lua_tostring(L,-1)));
+  return JSON.parse(to_jsstring(lua.lua_tostring(L,-1)));
+}
+onmessage=e=>{
+  const m=e.data;
+  if(m.init){
+    if(!loaded){postMessage({fatal:"fengari unavailable"});return}
+    PRE=m.init;postMessage({ready:true});return;
+  }
+  if(!loaded){postMessage({id:m.id,res:{loadfail:true}});return}
+  try{postMessage({id:m.id,res:runLua(m.code,m.scene,m.sp)})}
+  catch(err){postMessage({id:m.id,res:{err:String((err&&err.message)||err),out:[],parts:[]}})}
+};
+</script>
+<script type="text/plain" id="luaSrc">
+-- Мини-Roblox для учебных задач: детали (Part) и их свойства.
+-- Код ученика запускается в песочнице: доступны только безобидные функции и этот учебный набор.
+local floor, abs, max, min, sqrt = math.floor, math.abs, math.max, math.min, math.sqrt
+local mtype = math.type
+local rawtostring = tostring
+local srep = string.rep
+
+------------------------------------------------------------ числа и вывод
+-- Luau печатает 5, а не 5.0
+local function num(v)
+  if mtype(v) == "float" then
+    if v ~= v then return "nan" end
+    if v == math.huge then return "inf" elseif v == -math.huge then return "-inf" end
+    if v == floor(v) and abs(v) < 1e15 then return string.format("%d", v) end
+    return (string.format("%.14g", v))
+  end
+  return rawtostring(v)
+end
+local function tos(v)
+  if type(v) == "number" then return num(v) end
+  return rawtostring(v)
+end
+
+local out, nout = {}, 0
+local function emit(s)
+  if nout < 200 then
+    nout = nout + 1
+    if #s > 300 then s = s:sub(1, 300) .. "..." end
+    out[nout] = s
+  elseif nout == 200 then
+    nout = 201
+    out[201] = "(вывод обрезан)"
+  end
+end
+local function print_(...)
+  local t = {}
+  for i = 1, select("#", ...) do t[i] = tos((select(i, ...))) end
+  emit(table.concat(t, "\t"))
+end
+local function warn_(...)
+  local t = {}
+  for i = 1, select("#", ...) do t[i] = tos((select(i, ...))) end
+  emit("⚠ " .. table.concat(t, " "))
+end
+
+-- длинные строки могут съесть всю память, поэтому rep ограничен
+string.rep = function(s, n, sep)
+  if type(s) == "string" and type(n) == "number" and #s * n > 100000 then
+    error("string.rep: result too large", 2)
+  end
+  return srep(s, n, sep)
+end
+
+------------------------------------------------------------ типы Roblox
+local V3, C3, BC, EI = {}, {}, {}, {}
+local vd, cd, bd, ed = {}, {}, {}, {}   -- данные хранятся отдельно, чтобы значения нельзя было менять (как в Roblox)
+for _, t in ipairs({ vd, cd, bd, ed }) do setmetatable(t, { __mode = "k" }) end
+local D = setmetatable({}, { __mode = "k" })   -- данные объектов (Instance)
+
+local function typeof(v)
+  local t = type(v)
+  if t ~= "table" then return t end
+  local mt = getmetatable(v)
+  if mt == V3 then return "Vector3" end
+  if mt == C3 then return "Color3" end
+  if mt == BC then return "BrickColor" end
+  if mt == EI then return "EnumItem" end
+  if D[v] then return "Instance" end
+  return "table"
+end
+
+local function argnum(v, i, fn)
+  if type(v) ~= "number" then
+    error("invalid argument #" .. i .. " to '" .. fn .. "' (number expected, got " .. typeof(v) .. ")", 3)
+  end
+  return v
+end
+local function clamp(v, a, b) return v < a and a or (v > b and b or v) end
+
+-- Vector3
+local function v3(x, y, z)
+  local v = setmetatable({}, V3)
+  vd[v] = { x, y, z }
+  return v
+end
+function V3.__index(v, k)
+  local d = vd[v]
+  if k == "X" then return d[1] elseif k == "Y" then return d[2] elseif k == "Z" then return d[3] end
+  if k == "Magnitude" then return sqrt(d[1] * d[1] + d[2] * d[2] + d[3] * d[3]) end
+  if k == "Unit" then
+    local m = sqrt(d[1] * d[1] + d[2] * d[2] + d[3] * d[3])
+    if m == 0 then return v end
+    return v3(d[1] / m, d[2] / m, d[3] / m)
+  end
+  error(rawtostring(k) .. " is not a valid member of Vector3", 2)
+end
+function V3.__newindex(v, k) error(rawtostring(k) .. " cannot be assigned to", 2) end
+local function arith(op, name, f)
+  V3[op] = function(a, b)
+    local ta, tb = typeof(a), typeof(b)
+    if ta == "Vector3" and tb == "Vector3" then
+      local x, y = vd[a], vd[b]
+      return v3(f(x[1], y[1]), f(x[2], y[2]), f(x[3], y[3]))
+    elseif ta == "Vector3" and tb == "number" and (op == "__mul" or op == "__div") then
+      local x = vd[a]
+      return v3(f(x[1], b), f(x[2], b), f(x[3], b))
+    elseif ta == "number" and tb == "Vector3" and op == "__mul" then
+      local y = vd[b]
+      return v3(f(a, y[1]), f(a, y[2]), f(a, y[3]))
+    end
+    error("attempt to perform arithmetic (" .. name .. ") on " .. ta .. " and " .. tb, 2)
+  end
+end
+arith("__add", "add", function(a, b) return a + b end)
+arith("__sub", "sub", function(a, b) return a - b end)
+arith("__mul", "mul", function(a, b) return a * b end)
+arith("__div", "div", function(a, b) return a / b end)
+V3.__unm = function(a) local x = vd[a]; return v3(-x[1], -x[2], -x[3]) end
+V3.__eq = function(a, b) local x, y = vd[a], vd[b]; return x[1] == y[1] and x[2] == y[2] and x[3] == y[3] end
+V3.__tostring = function(a) local x = vd[a]; return num(x[1]) .. ", " .. num(x[2]) .. ", " .. num(x[3]) end
+local Vector3 = {
+  new = function(x, y, z)
+    if x == nil then x = 0 end
+    if y == nil then y = 0 end
+    if z == nil then z = 0 end
+    return v3(argnum(x, 1, "new"), argnum(y, 2, "new"), argnum(z, 3, "new"))
+  end,
+}
+Vector3.zero = v3(0, 0, 0)
+Vector3.one = v3(1, 1, 1)
+
+-- Color3
+local function c3(r, g, b)
+  local c = setmetatable({}, C3)
+  cd[c] = { r, g, b }
+  return c
+end
+function C3.__index(c, k)
+  local d = cd[c]
+  if k == "R" then return d[1] elseif k == "G" then return d[2] elseif k == "B" then return d[3] end
+  error(rawtostring(k) .. " is not a valid member of Color3", 2)
+end
+function C3.__newindex(c, k) error(rawtostring(k) .. " cannot be assigned to", 2) end
+C3.__eq = function(a, b) local x, y = cd[a], cd[b]; return x[1] == y[1] and x[2] == y[2] and x[3] == y[3] end
+C3.__tostring = function(a) local x = cd[a]; return num(x[1]) .. ", " .. num(x[2]) .. ", " .. num(x[3]) end
+local Color3 = {
+  new = function(r, g, b)
+    r = r == nil and 0 or argnum(r, 1, "new")
+    g = g == nil and 0 or argnum(g, 2, "new")
+    b = b == nil and 0 or argnum(b, 3, "new")
+    return c3(clamp(r, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1))
+  end,
+  fromRGB = function(r, g, b)
+    r = r == nil and 0 or argnum(r, 1, "fromRGB")
+    g = g == nil and 0 or argnum(g, 2, "fromRGB")
+    b = b == nil and 0 or argnum(b, 3, "fromRGB")
+    return c3(clamp(r, 0, 255) / 255, clamp(g, 0, 255) / 255, clamp(b, 0, 255) / 255)
+  end,
+  fromHSV = function(h, s, v)
+    argnum(h, 1, "fromHSV"); argnum(s, 2, "fromHSV"); argnum(v, 3, "fromHSV")
+    h, s, v = clamp(h, 0, 1), clamp(s, 0, 1), clamp(v, 0, 1)
+    local i = floor(h * 6)
+    local f = h * 6 - i
+    local p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+    i = i % 6
+    if i == 0 then return c3(v, t, p) elseif i == 1 then return c3(q, v, p) elseif i == 2 then return c3(p, v, t)
+    elseif i == 3 then return c3(p, q, v) elseif i == 4 then return c3(t, p, v) else return c3(v, p, q) end
+  end,
+  fromHex = function(s)
+    local hex = type(s) == "string" and s:match("^#?(%x%x%x%x%x%x)$")
+    if not hex then error("Color3.fromHex: нужна строка вида \"#FF0000\"", 2) end
+    return c3(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255)
+  end,
+}
+
+-- BrickColor (часть палитры Roblox)
+local PAL = {
+  { "White", 242, 243, 243 }, { "Medium stone grey", 163, 162, 165 }, { "Dark stone grey", 99, 95, 98 },
+  { "Black", 27, 42, 53 }, { "Really black", 17, 17, 17 },
+  { "Bright red", 196, 40, 28 }, { "Really red", 255, 0, 0 },
+  { "Bright blue", 13, 105, 172 }, { "Really blue", 0, 0, 255 }, { "Navy blue", 0, 32, 96 },
+  { "Bright yellow", 245, 205, 48 }, { "New Yeller", 255, 255, 0 },
+  { "Bright green", 75, 151, 75 }, { "Dark green", 40, 127, 71 }, { "Lime green", 0, 255, 0 },
+  { "Bright orange", 218, 133, 65 }, { "Bright violet", 107, 50, 124 }, { "Hot pink", 255, 0, 191 },
+  { "Brown", 124, 92, 70 }, { "Teal", 18, 238, 212 },
+}
+local PALBYNAME = {}
+for _, e in ipairs(PAL) do PALBYNAME[e[1]:lower()] = e end
+local function bc(e)
+  local b = setmetatable({}, BC)
+  bd[b] = e
+  return b
+end
+local function bcColor(b) local e = bd[b]; return c3(e[2] / 255, e[3] / 255, e[4] / 255) end
+local function nearest(c)
+  local x = cd[c]
+  local best, bd2 = PAL[2], math.huge
+  for _, e in ipairs(PAL) do
+    local dr, dg, db = x[1] * 255 - e[2], x[2] * 255 - e[3], x[3] * 255 - e[4]
+    local d2 = dr * dr + dg * dg + db * db
+    if d2 < bd2 then best, bd2 = e, d2 end
+  end
+  return bc(best)
+end
+function BC.__index(b, k)
+  if k == "Name" then return bd[b][1] end
+  if k == "Color" then return bcColor(b) end
+  error(rawtostring(k) .. " is not a valid member of BrickColor", 2)
+end
+function BC.__newindex(b, k) error(rawtostring(k) .. " cannot be assigned to", 2) end
+BC.__eq = function(a, b) return bd[a][1] == bd[b][1] end
+BC.__tostring = function(a) return bd[a][1] end
+local function byname(name) return bc(PALBYNAME[name:lower()] or PAL[2]) end
+local BrickColor = {
+  new = function(a, g, b)
+    if type(a) == "string" then return byname(a) end
+    if typeof(a) == "Color3" then return nearest(a) end
+    if type(a) == "number" and type(g) == "number" and type(b) == "number" then
+      return nearest(c3(clamp(a, 0, 1), clamp(g, 0, 1), clamp(b, 0, 1)))
+    end
+    if type(a) == "number" then error("BrickColor.new(число) тут не поддерживается: используй название цвета, например BrickColor.new(\"Bright red\")", 2) end
+    error("invalid argument #1 to 'new' (string expected, got " .. typeof(a) .. ")", 2)
+  end,
+  Red = function() return byname("Bright red") end,
+  Blue = function() return byname("Bright blue") end,
+  Green = function() return byname("Dark green") end,
+  Yellow = function() return byname("Bright yellow") end,
+  White = function() return byname("White") end,
+  Black = function() return byname("Black") end,
+  Gray = function() return byname("Medium stone grey") end,
+}
+
+-- Enum
+EI.__tostring = function(e) return "Enum." .. ed[e][1] .. "." .. ed[e][2] end
+function EI.__index(e, k)
+  local d = ed[e]
+  if k == "Name" then return d[2] elseif k == "Value" then return d[3] elseif k == "EnumType" then return d[1] end
+  error(rawtostring(k) .. " is not a valid member of EnumItem", 2)
+end
+function EI.__newindex(e, k) error(rawtostring(k) .. " cannot be assigned to", 2) end
+local function mkenum(typ, names)
+  local t = {}
+  for i, n in ipairs(names) do
+    local e = setmetatable({}, EI)
+    ed[e] = { typ, n, i - 1 }
+    t[n] = e
+  end
+  return setmetatable(t, { __index = function(_, k) error(rawtostring(k) .. ' is not a valid member of "Enum.' .. typ .. '"', 2) end })
+end
+local Enum = setmetatable({
+  Material = mkenum("Material", { "Plastic", "SmoothPlastic", "Neon", "Glass", "Wood", "WoodPlanks", "Metal", "DiamondPlate",
+    "Foil", "Grass", "Sand", "Brick", "Concrete", "Granite", "Marble", "Slate", "Cobblestone", "Ice", "ForceField", "Fabric" }),
+  PartType = mkenum("PartType", { "Ball", "Block", "Cylinder" }),
+}, { __index = function(_, k) error(rawtostring(k) .. ' is not a valid member of "Enum"', 2) end })
+
+------------------------------------------------------------ объекты (Instance)
+local PARTP = {
+  Name = "string", Transparency = "number", Reflectance = "number",
+  Anchored = "boolean", CanCollide = "boolean", CanTouch = "boolean", CastShadow = "boolean", Locked = "boolean",
+  Color = "Color3", BrickColor = "BrickColor", Material = "Material", Shape = "PartType",
+  Size = "Vector3", Position = "Vector3", Orientation = "Vector3", Rotation = "Vector3",
+}
+local CLASSP = { Part = PARTP, Workspace = { Name = "string" }, Script = { Name = "string" } }
+local IM = {}
+local METHODS = {}
+
+local function fullname(i)
+  local parts, cur = {}, i
+  while cur do
+    local d = D[cur]
+    table.insert(parts, 1, d.props.Name)
+    cur = d.parent
+  end
+  return table.concat(parts, ".")
+end
+
+local function newinst(class)
+  local inst = setmetatable({}, IM)
+  local props = { Name = class }
+  if class == "Part" then
+    props = {
+      Name = "Part", Transparency = 0, Reflectance = 0,
+      Anchored = false, CanCollide = true, CanTouch = true, CastShadow = true, Locked = false,
+      Color = c3(163 / 255, 162 / 255, 165 / 255), BrickColor = byname("Medium stone grey"),
+      Material = Enum.Material.Plastic, Shape = Enum.PartType.Block,
+      Size = v3(4, 1, 2), Position = v3(0, 0, 0), Orientation = v3(0, 0, 0),
+    }
+  end
+  D[inst] = { class = class, props = props, kids = {}, parent = nil, destroyed = false }
+  return inst
+end
+
+local function setparent(self, v, lvl)
+  local d = D[self]
+  if v ~= nil and not (type(v) == "table" and D[v]) then
+    error("Unable to assign property Parent. Object expected, got " .. typeof(v), lvl)
+  end
+  if d.class == "Workspace" then error("The Parent property of Workspace is locked", lvl) end
+  if d.destroyed then
+    error("The Parent property of " .. d.props.Name .. " is locked because the object has been Destroyed", lvl)
+  end
+  local p = v
+  while p do
+    if p == self then error("Attempt to set " .. d.props.Name .. " as its own descendant's child", lvl) end
+    p = D[p].parent
+  end
+  if d.parent then
+    local kids = D[d.parent].kids
+    for i = #kids, 1, -1 do if kids[i] == self then table.remove(kids, i) end end
+  end
+  d.parent = v
+  if v then table.insert(D[v].kids, self) end
+end
+
+local function istype(v, ty)
+  if ty == "string" or ty == "number" or ty == "boolean" then return type(v) == ty end
+  if ty == "Color3" or ty == "Vector3" or ty == "BrickColor" then return typeof(v) == ty end
+  return typeof(v) == "EnumItem" and ed[v][1] == ty   -- перечисление
+end
+
+function IM.__index(self, k)
+  local d = D[self]
+  if k == "Parent" then return d.parent end
+  if k == "ClassName" then return d.class end
+  if CLASSP[d.class][k] then return d.props[k == "Rotation" and "Orientation" or k] end
+  if METHODS[k] then return METHODS[k] end
+  for _, c in ipairs(d.kids) do
+    if D[c].props.Name == k then return c end
+  end
+  error(rawtostring(k) .. " is not a valid member of " .. d.class .. ' "' .. fullname(self) .. '"', 2)
+end
+
+function IM.__newindex(self, k, v)
+  local d = D[self]
+  if k == "Parent" then return setparent(self, v, 3) end
+  if k == "ClassName" then error("Unable to assign property ClassName. Property is read-only", 2) end
+  local ty = CLASSP[d.class][k]
+  if not ty then
+    error(rawtostring(k) .. " is not a valid member of " .. d.class .. ' "' .. fullname(self) .. '"', 2)
+  end
+  if not istype(v, ty) then
+    error("Unable to assign property " .. k .. ". " .. ty .. " expected, got " .. typeof(v), 2)
+  end
+  local p = d.props
+  if k == "Transparency" or k == "Reflectance" then
+    p[k] = clamp(v, 0, 1)
+  elseif k == "Size" then
+    local x = vd[v]
+    p.Size = v3(clamp(x[1], 0.05, 2048), clamp(x[2], 0.05, 2048), clamp(x[3], 0.05, 2048))
+  elseif k == "Color" then
+    p.Color = v
+    p.BrickColor = nearest(v)
+  elseif k == "BrickColor" then
+    p.BrickColor = v
+    p.Color = bcColor(v)
+  elseif k == "Rotation" or k == "Orientation" then
+    p.Orientation = v
+  else
+    p[k] = v
+  end
+end
+IM.__tostring = function(self) return D[self].props.Name end
+
+local function method(name, f)
+  METHODS[name] = function(self, ...)
+    if type(self) ~= "table" or not D[self] then
+      error("Expected ':' not '.' calling member function " .. name, 2)
+    end
+    return f(self, ...)
+  end
+end
+local function destroy(i)
+  local d = D[i]
+  d.destroyed = true
+  for _, c in ipairs(d.kids) do destroy(c) end
+  d.kids = {}
+  if d.parent then
+    local kids = D[d.parent].kids
+    for j = #kids, 1, -1 do if kids[j] == i then table.remove(kids, j) end end
+  end
+  d.parent = nil
+end
+method("Destroy", function(self)
+  if D[self].class == "Workspace" then error("Workspace can't be destroyed", 3) end
+  destroy(self)
+end)
+method("ClearAllChildren", function(self)
+  for _, c in ipairs({ table.unpack(D[self].kids) }) do destroy(c) end
+end)
+method("FindFirstChild", function(self, name)
+  for _, c in ipairs(D[self].kids) do
+    if D[c].props.Name == name then return c end
+  end
+  return nil
+end)
+method("GetChildren", function(self) return { table.unpack(D[self].kids) } end)
+method("GetDescendants", function(self)
+  local res = {}
+  local function walk(i)
+    for _, c in ipairs(D[i].kids) do res[#res + 1] = c; walk(c) end
+  end
+  walk(self)
+  return res
+end)
+method("GetFullName", function(self) return fullname(self) end)
+method("IsA", function(self, cls)
+  local c = D[self].class
+  if cls == c or cls == "Instance" then return true end
+  return c == "Part" and (cls == "BasePart" or cls == "PVInstance")
+end)
+method("Clone", function(self)
+  local d = D[self]
+  if d.class ~= "Part" then error("Cannot clone " .. d.class, 3) end
+  local n = newinst("Part")
+  for k, v in pairs(d.props) do D[n].props[k] = v end
+  return n
+end)
+
+local Instance = {
+  new = function(class, parent)
+    if class ~= "Part" then
+      error('Unable to create an Instance of type "' .. tos(class) .. '"', 2)
+    end
+    local i = newinst("Part")
+    if parent ~= nil then setparent(i, parent, 3) end
+    return i
+  end,
+}
+
+------------------------------------------------------------ запуск кода ученика
+local OPS = { "%.%.", "%+", "%-", "%*", "/", "%%", "%^" }
+-- Luau понимает x += 1. В обычном Lua такого нет, поэтому записываем как x = x + (1). Номера строк не меняются.
+local function luau(code)
+  local res = {}
+  for line in (code .. "\n"):gmatch("(.-)\n") do
+    if not line:match("^%s*%-%-") then
+      for _, op in ipairs(OPS) do
+        local ind, lhs, rhs = line:match("^(%s*)([%a_][%w_%.%[%]\"']*)%s*" .. op .. "=%s*(.-)%s*$")
+        if lhs and rhs ~= "" then
+          if not rhs:find("[\"']") then rhs = rhs:gsub("%s*%-%-.*$", "") end
+          line = ind .. lhs .. " = " .. lhs .. " " .. op:gsub("%%", "") .. " (" .. rhs .. ")"
+          break
+        end
+      end
+    end
+    res[#res + 1] = line
+  end
+  return table.concat(res, "\n")
+end
+
+local function jstr(s)
+  local r = s:gsub('[%c"\\]', function(c)
+    if c == '"' then return '\\"' elseif c == "\\" then return "\\\\" elseif c == "\n" then return "\\n"
+    elseif c == "\r" then return "\\r" elseif c == "\t" then return "\\t" end
+    return string.format("\\u%04x", c:byte())
+  end)
+  return '"' .. r .. '"'
+end
+local function jnum(n)
+  if n ~= n or n == math.huge or n == -math.huge then return "null" end
+  if mtype(n) == "integer" then return rawtostring(n) end
+  return string.format("%.10g", n)
+end
+local function jvec(v) local d = vd[v]; return "[" .. jnum(d[1]) .. "," .. jnum(d[2]) .. "," .. jnum(d[3]) .. "]" end
+local function jcol(c)
+  local d = cd[c]
+  return "[" .. floor(d[1] * 255 + 0.5) .. "," .. floor(d[2] * 255 + 0.5) .. "," .. floor(d[3] * 255 + 0.5) .. "]"
+end
+
+local function exportPart(i)
+  local d = D[i]
+  local p = d.props
+  return "{" .. table.concat({
+    '"id":' .. (d.orig and rawtostring(d.orig) or "null"),
+    '"Name":' .. jstr(p.Name),
+    '"Color":' .. jcol(p.Color),
+    '"BrickColor":' .. jstr(bd[p.BrickColor][1]),
+    '"Transparency":' .. jnum(p.Transparency),
+    '"Reflectance":' .. jnum(p.Reflectance),
+    '"Material":' .. jstr(ed[p.Material][2]),
+    '"Shape":' .. jstr(ed[p.Shape][2]),
+    '"Size":' .. jvec(p.Size),
+    '"Position":' .. jvec(p.Position),
+    '"Orientation":' .. jvec(p.Orientation),
+    '"Anchored":' .. rawtostring(p.Anchored),
+    '"CanCollide":' .. rawtostring(p.CanCollide),
+    '"CanTouch":' .. rawtostring(p.CanTouch),
+    '"CastShadow":' .. rawtostring(p.CastShadow),
+  }, ",") .. "}"
+end
+
+local function vec(a) return v3(a[1] or 0, a[2] or 0, a[3] or 0) end
+
+return function(code, sceneSrc, sp)
+  local scene = load("return " .. sceneSrc, "scene", "t", {})()
+  local workspace = newinst("Workspace")
+  D[workspace].props.Name = "Workspace"
+  local first
+  for idx, e in ipairs(scene) do
+    local p = newinst("Part")
+    local d = D[p]
+    d.orig = idx - 1
+    local pr = d.props
+    if e.Name then pr.Name = e.Name end
+    if e.Color then pr.Color = c3(e.Color[1] / 255, e.Color[2] / 255, e.Color[3] / 255); pr.BrickColor = nearest(pr.Color) end
+    if e.BrickColor then pr.BrickColor = byname(e.BrickColor); pr.Color = bcColor(pr.BrickColor) end
+    if e.Size then pr.Size = vec(e.Size) end
+    if e.Position then pr.Position = vec(e.Position) end
+    if e.Orientation then pr.Orientation = vec(e.Orientation) end
+    if e.Material then pr.Material = Enum.Material[e.Material] end
+    if e.Shape then pr.Shape = Enum.PartType[e.Shape] end
+    for _, k in ipairs({ "Transparency", "Reflectance", "Anchored", "CanCollide", "CanTouch", "CastShadow" }) do
+      if e[k] ~= nil then pr[k] = e[k] end
+    end
+    setparent(p, workspace, 2)
+    first = first or p
+  end
+  local script = newinst("Script")
+  local host = (sp and scene[sp + 1]) and D[workspace].kids[sp + 1] or workspace
+  setparent(script, host, 2)
+
+  local env = {
+    print = print_, warn = warn_, typeof = typeof, tostring = tos,
+    type = type, tonumber = tonumber, pairs = pairs, ipairs = ipairs, next = next, select = select,
+    pcall = pcall, xpcall = xpcall, error = error, assert = assert,
+    setmetatable = setmetatable, getmetatable = getmetatable, rawget = rawget, rawset = rawset, rawequal = rawequal,
+    unpack = table.unpack,
+    wait = function() return 0.03 end,
+    workspace = workspace, script = script,
+    game = { Workspace = workspace, GetService = function(_, n)
+      if n == "Workspace" then return workspace end
+      error(rawtostring(n) .. " is not a valid service name", 2)
+    end },
+    Instance = Instance, Vector3 = Vector3, Color3 = Color3, BrickColor = BrickColor, Enum = Enum,
+    math = {
+      pi = math.pi, huge = math.huge, floor = math.floor, ceil = math.ceil, abs = math.abs, max = math.max, min = math.min,
+      sqrt = math.sqrt, sin = math.sin, cos = math.cos, tan = math.tan, rad = math.rad, deg = math.deg, fmod = math.fmod,
+      random = math.random, randomseed = math.randomseed, exp = math.exp, log = math.log,
+      clamp = function(v, a, b) return clamp(v, a, b) end,
+      sign = function(v) return v > 0 and 1 or (v < 0 and -1 or 0) end,
+      round = function(v) return v >= 0 and floor(v + 0.5) or -floor(-v + 0.5) end,
+    },
+    string = string, table = table, utf8 = utf8, coroutine = coroutine,
+    os = { time = os.time, clock = os.clock, date = os.date },
+  }
+  env.task = { wait = env.wait }
+  env._G = env
+
+  local res = { err = nil }
+  local fn, perr = load(luau(code), "=Script", "t", env)
+  if not fn then
+    res.err = rawtostring(perr)
+  else
+    local ok, e = xpcall(fn, function(m) return rawtostring(m) end)
+    if not ok then res.err = e end
+  end
+
+  local parts = {}
+  local function walk(i)
+    for _, c in ipairs(D[i].kids) do
+      if D[c].class == "Part" and not D[c].destroyed then parts[#parts + 1] = exportPart(c) end
+      walk(c)
+    end
+  end
+  walk(workspace)
+  local o = {}
+  for i = 1, nout do o[i] = jstr(out[i]) end
+  return '{"err":' .. (res.err and jstr(res.err) or "null") .. ',"out":[' .. table.concat(o, ",") .. '],"parts":[' .. table.concat(parts, ",") .. "]}"
+end
+</script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
 <script>window.CodeMirror||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
 <script>window.CodeMirror&&CodeMirror.modes.python||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"><\/script>')</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/lua/lua.min.js"></script>
+<script>window.CodeMirror&&CodeMirror.modes.lua||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/lua/lua.js"><\/script>')</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 <script>window.CodeMirror&&CodeMirror.defaults.matchBrackets!==undefined||document.write('<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/edit/matchbrackets.js"><\/script>')</script>
 <script>
@@ -450,8 +1076,10 @@ def run(code, inputs_json, seed):
 // i: ввод для проверки ("a|b" = две строки), e: ожидаемый вывод, n: что обязательно должно быть в коде,
 // h: скрытая проверка [ввод, вывод] (или список таких пар), чтобы нельзя было просто напечатать готовый ответ
 // a: образцовое решение, w: короткое «почему так». Оба показываются после раунда
-const GROUPS=[["base","Основы"],["io","Ввод и вывод"],["str","Строки"],["cond","Условия"],["loop","Циклы"],["list","Списки"],["func","Функции"],["bug","Найди ошибку"]];
+const GROUPS=[["base","Основы"],["io","Ввод и вывод"],["str","Строки"],["cond","Условия"],["loop","Циклы"],["list","Списки"],["func","Функции"],["bug","Найди ошибку"],["rbx1","Roblox: свойства"],["rbx2","Roblox: собери деталь"],["rbx3","Roblox: найди ошибку в скрипте"]];
 const DEFAULT_ON=["base","io","str"];
+// помощники для задач Roblox: деталь по умолчанию и первая строка скрипта
+const RP=o=>({Name:"Part",Position:[0,5,0],Anchored:true,...o}),RS="local part = script.Parent\n";
 const TASKS=[
 {g:"base",q:"Переменные. Что выведет код?",c:"x = 5\nx = x + 3\nx = x * 2\nprint(x)",o:["16","13","10","x"],w:"x сначала 5, потом 8, потом 8 * 2 = 16."},
 {g:"base",q:"Типы данных. Что выведет код?",c:'print(type("7"))',o:["<class 'str'>","<class 'int'>","<class 'float'>","<class 'bool'>"],w:"Всё, что стоит в кавычках, это строка (str), даже если внутри цифра."},
@@ -495,7 +1123,40 @@ const TASKS=[
 {g:"bug",q:"Найди ошибку. Программа должна вывести число, умноженное на 2, но выводит «77». Исправь её.",c:"# При вводе 7 должно вывести:\n14",s:"n = input()\nprint(n * 2)\n",i:"7",h:["25","50"],e:"14",n:/int\s*\(|float\s*\(/,a:"n = int(input())\nprint(n * 2)",w:"input() всегда возвращает строку, а строка, умноженная на 2, повторяется. Чтобы считать как число, нужен int()."},
 {g:"bug",q:"Найди ошибку. Программа должна вывести сумму чисел от 1 до n, но для n = 4 выводит 6 вместо 10.",c:"# При вводе 4 должно вывести:\n10",s:"n = int(input())\ns = 0\nfor i in range(n):\n    s = s + i\nprint(s)\n",i:"4",h:[["10","55"],["1","1"]],e:"10",n:/\b(for|while)\b/,a:"n = int(input())\ns = 0\nfor i in range(1, n + 1):\n    s = s + i\nprint(s)",w:"range(n) начинается с 0 и не доходит до n. Нужно range(1, n + 1)."},
 {g:"bug",q:"Найди ошибку. Программа не запускается. Исправь её.",c:"# При вводе 5 должно вывести: плюс\n# При вводе -2: минус или ноль",s:'x = int(input())\nif x > 0:\nprint("плюс")\nelse:\nprint("минус или ноль")\n',i:"5",h:[["-2","минус или ноль"],["0","минус или ноль"]],e:"плюс",n:/\bif\b/,a:'x = int(input())\nif x > 0:\n    print("плюс")\nelse:\n    print("минус или ноль")',w:"Команды внутри if и else пишутся с отступом в четыре пробела."},
-{g:"bug",q:"Найди ошибку. Программа выдаёт NameError. Исправь опечатку.",c:"# При вводе Аня должно вывести:\nПривет, Аня",s:'name = input()\nprint("Привет, " + nme)\n',i:"Аня",h:["Макс","Привет, Макс"],e:"Привет, Аня",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name)',w:"Python различает имена: nme и name это две разные переменные."}
+{g:"bug",q:"Найди ошибку. Программа выдаёт NameError. Исправь опечатку.",c:"# При вводе Аня должно вывести:\nПривет, Аня",s:'name = input()\nprint("Привет, " + nme)\n',i:"Аня",h:["Макс","Привет, Макс"],e:"Привет, Аня",n:/input\s*\(/,a:'name = input()\nprint("Привет, " + name)',w:"Python различает имена: nme и name это две разные переменные."},
+// ===== Roblox Studio: свойства деталей (код на Lua) =====
+// r.scene: детали в начале (первая получает скрипт: script.Parent), r.goal: что должно получиться
+// (i: номер детали с нуля, остальные поля: нужные свойства), r.pic: картинка-цель, которую видит ученик.
+// a и w работают как у задач по Python.
+{g:"rbx1",q:"Свойства детали. Какая строка делает деталь наполовину прозрачной?",c:RS+"-- нужна одна строка",o:["part.Transparency = 0.5","part.Transparency = 50","part.Opacity = 0.5","part.Transparent = true"],w:"Transparency (прозрачность) бывает от 0 (деталь видна полностью) до 1 (её совсем не видно). 0.5 это ровно посередине."},
+{g:"rbx1",q:"Скрипт лежит внутри детали, поэтому script.Parent это сама деталь. Сделай её наполовину прозрачной.",s:RS,r:{scene:[RP()],pic:[RP({Transparency:.5})],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Свойство задаётся так: деталь.Свойство = значение. Для Transparency значение это число от 0 до 1."},
+{g:"rbx1",q:"Цвета. Какого цвета станет деталь после этой строки?",c:RS+"part.Color = Color3.fromRGB(0, 255, 0)",o:["Зелёного","Красного","Синего","Белого"],w:"В Color3.fromRGB три числа от 0 до 255: сколько красного, зелёного и синего. Здесь включён только зелёный."},
+{g:"rbx1",q:"Покрась деталь в красный цвет через Color3.fromRGB.",s:RS,r:{scene:[RP()],pic:[RP({Color:[255,0,0]})],goal:[{i:0,Color:[255,0,0]}]},n:/Color3\.fromRGB/,a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"255, 0, 0 означает: красного на максимум, зелёного и синего нет."},
+{g:"rbx1",q:"Покрась деталь в цвет \"Bright blue\" через BrickColor.new(...).",s:RS,r:{scene:[RP()],pic:[RP({BrickColor:"Bright blue"})],goal:[{i:0,BrickColor:"Bright blue"}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright blue\")",w:"BrickColor.new принимает название цвета в кавычках. Названия пишутся по-английски, как в Roblox Studio."},
+{g:"rbx1",q:"Переименуй деталь в \"Door\".",s:RS,r:{scene:[RP()],goal:[{i:0,Name:"Door"}]},a:RS+"part.Name = \"Door\"",w:"Имя это текст, поэтому его пишем в кавычках. Название детали внизу картинки изменится."},
+{g:"rbx1",q:"Деталь висит в воздухе, а Anchored у неё false. Что произойдёт, когда игра начнётся?",c:RS+"part.Anchored = false\npart.CanCollide = true",o:["Деталь упадёт и останется лежать на земле","Деталь останется висеть","Деталь пройдёт сквозь землю","Деталь исчезнет"],w:"Если деталь не закреплена (Anchored = false), на неё действует гравитация. CanCollide = true значит, что земля её остановит."},
+{g:"rbx1",q:"Деталь падает. Нажми ▶ Запустить без изменений, посмотри и закрепи её, чтобы она висела на месте.",s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"Anchored = true закрепляет деталь: гравитация и другие детали её не двигают."},
+{g:"rbx1",q:"У детали CanCollide равно false. Что произойдёт, если игрок подойдёт к ней?",c:RS+"part.CanCollide = false",o:["Игрок пройдёт сквозь деталь","Деталь исчезнет","Деталь упадёт","Игрока отбросит назад"],w:"CanCollide отвечает за столкновения. При false деталь видна, но предметы и игроки проходят сквозь неё."},
+{g:"rbx1",q:"Сделай так, чтобы деталь провалилась сквозь землю: отключи столкновения. Нажми ▶ и посмотри.",s:RS,r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,CanCollide:false}]},a:RS+"part.CanCollide = false",w:"true и false пишутся без кавычек. Без столкновений земля больше не держит деталь."},
+{g:"rbx1",q:"Сделай из детали платформу: размер 12 в длину, 1 в высоту и 12 в ширину.",s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],Size:[12,1,12]})],goal:[{i:0,Size:[12,1,12]}]},a:RS+"part.Size = Vector3.new(12, 1, 12)",w:"Size хранит три числа сразу: x, y и z. Поэтому его задают через Vector3.new(x, y, z)."},
+{g:"rbx1",q:"Сделай деталь неоновой (светящейся) с помощью Enum.Material.",s:RS,r:{scene:[RP()],pic:[RP({Material:"Neon"})],goal:[{i:0,Material:"Neon"}]},a:RS+"part.Material = Enum.Material.Neon",w:"Все материалы лежат в Enum.Material: Plastic, Wood, Metal, Glass, Neon и другие."},
+{g:"rbx1",q:"Какой материал у детали на картинке?",r:{pic:[RP({Material:"Wood",Color:[150,100,50],Size:[6,1,3]})]},o:["Enum.Material.Wood","Enum.Material.Metal","Enum.Material.Glass","Enum.Material.Neon"],w:"Wood это дерево: на нём видны волокна и доски."},
+{g:"rbx1",q:"Сделай из детали шар через Enum.PartType.",s:RS,r:{scene:[RP({Size:[4,4,4]})],pic:[RP({Size:[4,4,4],Shape:"Ball"})],goal:[{i:0,Shape:"Ball"}]},a:RS+"part.Shape = Enum.PartType.Ball",w:"Форма хранится в свойстве Shape. Варианты лежат в Enum.PartType: Block, Ball, Cylinder."},
+{g:"rbx1",q:"Какая форма у детали на картинке?",r:{pic:[RP({Shape:"Cylinder",Size:[6,3,3],Color:[75,151,75]})]},o:["Enum.PartType.Cylinder","Enum.PartType.Ball","Enum.PartType.Block","Enum.PartType.Wedge"],w:"Cylinder это цилиндр, а Ball это шар. Block это обычная деталь-кирпичик."},
+{g:"rbx1",q:"Подними деталь на высоту 10, а x и z оставь нулевыми.",s:RS,r:{scene:[RP({Position:[0,2,0]})],goal:[{i:0,Position:[0,10,0]}]},a:RS+"part.Position = Vector3.new(0, 10, 0)",w:"Position это координаты центра детали: x, y, z. Высота это y."},
+
+{g:"rbx2",q:"Сделай лаву: цвет BrickColor \"Bright orange\", материал Neon, размер 16 на 1 на 16.",s:RS,r:{scene:[RP({Position:[0,.5,0]})],pic:[RP({Position:[0,.5,0],BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]})],goal:[{i:0,BrickColor:"Bright orange",Material:"Neon",Size:[16,1,16]}]},n:/BrickColor\.new/,a:RS+"part.BrickColor = BrickColor.new(\"Bright orange\")\npart.Material = Enum.Material.Neon\npart.Size = Vector3.new(16, 1, 16)",w:"Каждое свойство меняется отдельной строкой. Порядок строк не важен."},
+{g:"rbx2",q:"Сделай невидимую стену: деталь не видна (Transparency), игроки не проходят сквозь неё (CanCollide) и она не падает (Anchored).",s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,1],Anchored:false,CanCollide:false})],goal:[{i:0,Transparency:1,CanCollide:true,Anchored:true}]},a:RS+"part.Transparency = 1\npart.CanCollide = true\npart.Anchored = true",w:"Невидимые стены часто ставят на краю карты: их не видно, но пройти сквозь них нельзя."},
+{g:"rbx2",q:"Сделай стеклянное окно: материал Glass, Transparency 0.3, цвет Color3.fromRGB(170, 215, 255).",s:RS,r:{scene:[RP({Position:[0,3,0],Size:[8,6,.5]})],pic:[RP({Position:[0,3,0],Size:[8,6,.5],Material:"Glass",Transparency:.3,Color:[170,215,255]})],goal:[{i:0,Material:"Glass",Transparency:.3,Color:[170,215,255]}]},a:RS+"part.Material = Enum.Material.Glass\npart.Transparency = 0.3\npart.Color = Color3.fromRGB(170, 215, 255)",w:"Материал Glass уже делает деталь стеклянной, а Transparency добавляет прозрачность."},
+{g:"rbx2",q:"Светофор. Три детали уже на сцене: Light1, Light2 и Light3. Покрась их через BrickColor.new в \"Bright red\", \"Bright yellow\" и \"Bright green\".",s:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\n",r:{scene:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3]}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3]})],pic:[RP({Name:"Light1",Position:[-5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright red"}),RP({Name:"Light2",Position:[0,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright yellow"}),RP({Name:"Light3",Position:[5,3,0],Shape:"Ball",Size:[3,3,3],BrickColor:"Bright green"})],goal:[{i:0,BrickColor:"Bright red"},{i:1,BrickColor:"Bright yellow"},{i:2,BrickColor:"Bright green"}]},n:/BrickColor\.new/,a:"local light1 = workspace.Light1\nlocal light2 = workspace.Light2\nlocal light3 = workspace.Light3\nlight1.BrickColor = BrickColor.new(\"Bright red\")\nlight2.BrickColor = BrickColor.new(\"Bright yellow\")\nlight3.BrickColor = BrickColor.new(\"Bright green\")",w:"workspace.Имя находит деталь по имени. Для каждой детали своя переменная и свои строки."},
+{g:"rbx2",q:"Построй деревянный мост: назови деталь \"Bridge\", размер 20 на 1 на 6, материал Wood, и закрепи её.",s:RS,r:{scene:[RP({Position:[0,3,0],Anchored:false})],goal:[{i:0,Name:"Bridge",Size:[20,1,6],Material:"Wood",Anchored:true}]},a:RS+"part.Name = \"Bridge\"\npart.Size = Vector3.new(20, 1, 6)\npart.Material = Enum.Material.Wood\npart.Anchored = true",w:"Четыре свойства, четыре строки. Имя в кавычках, размер через Vector3.new, материал из Enum.Material, Anchored без кавычек."},
+{g:"rbx2",q:"Сделай ловушку-призрак: красная (Color3.fromRGB(255, 0, 0)), почти прозрачная (Transparency 0.7), проходимая (CanCollide) и закреплённая (Anchored).",s:RS,r:{scene:[RP({Anchored:false})],goal:[{i:0,Color:[255,0,0],Transparency:.7,CanCollide:false,Anchored:true}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)\npart.Transparency = 0.7\npart.CanCollide = false\npart.Anchored = true",w:"Если не закрепить такую деталь, она упадёт: земля её не держит, ведь столкновений нет."},
+
+{g:"rbx3",q:"Найди ошибку. Деталь должна стать наполовину прозрачной, но скрипт выдаёт ошибку. Исправь его.",s:RS+"part.transparency = 0.5",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"В Lua большие и маленькие буквы это разные буквы. Свойство называется Transparency с большой буквы."},
+{g:"rbx3",q:"Найди ошибку. Деталь должна стать наполовину прозрачной, но скрипт выдаёт ошибку про тип значения.",s:RS+"part.Transparency = \"0.5\"",r:{scene:[RP()],goal:[{i:0,Transparency:.5}]},a:RS+"part.Transparency = 0.5",w:"Число пишется без кавычек. В кавычках это текст, а Transparency ждёт число."},
+{g:"rbx3",q:"Найди ошибку. Деталь должна стать красной, но скрипт даже не запускается.",s:RS+"part.Color = (255, 0, 0)",r:{scene:[RP()],goal:[{i:0,Color:[255,0,0]}]},a:RS+"part.Color = Color3.fromRGB(255, 0, 0)",w:"Скобки с тремя числами сами по себе не цвет. Цвет создаёт Color3.fromRGB(...)."},
+{g:"rbx3",q:"Найди ошибку. Деталь должна висеть на месте, но скрипт выдаёт ошибку.",s:RS+"part.Anchored = \"true\"",r:{scene:[RP({Anchored:false,Position:[0,10,0]})],goal:[{i:0,Anchored:true}]},a:RS+"part.Anchored = true",w:"true и false пишутся без кавычек. В кавычках это был бы просто текст."},
+{g:"rbx3",q:"Найди ошибку. Нужно сделать деталь длиннее (по x размер 10, остальное как было), но скрипт выдаёт ошибку.",s:RS+"part.Size.X = 10",r:{scene:[RP({Position:[0,.5,0]})],goal:[{i:0,Size:[10,1,2]}]},a:RS+"part.Size = Vector3.new(10, 1, 2)",w:"Часть размера (Size.X) менять нельзя. Size задаётся целиком новым Vector3.new(x, y, z)."},
 ];
 const $=id=>document.getElementById(id);
 let avatar="🐍",wrong=0,list=[],paused=false,pausedAt=0,nextAt=0,thinkMs=10000;
@@ -647,6 +1308,7 @@ async function step(){
 }
 function runTry(){
   if(done||paused||$("try").disabled)return;
+  if(task&&task.rbx){rbxTry();return}
   sess.code=cm.getValue();sess.inputs=[];sess.seed=1+Math.floor(Math.random()*1e9);
   step();
 }
@@ -1235,7 +1897,8 @@ function board(){
 
 // Что видит ученик: условие, заготовка и ввод. Ответы, проверки и решения остаются только у учителя.
 function publicTask(t){
-  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t)};
+  return {q:t.q,snippet:t.c||(t.e&&"# Должно вывести:\n"+t.e)||"",start:t.s||"",inputs:t.i?t.i.split("|"):[],choice:!!t.o,limit:limitOf(t),
+    rbx:t.r?{scene:t.r.scene||[],pic:t.r.pic||null,sp:t.r.sp===undefined?0:t.r.sp}:undefined};
 }
 const hiddenTests=t=>!t.h?[]:typeof t.h[0]==="string"?[t.h]:t.h;
 const shortOut=s=>{s=s.trimEnd();return s.length>120?s.slice(0,120)+"…":s};
@@ -1243,6 +1906,7 @@ const shortOut=s=>{s=s.trimEnd();return s.length>120?s.slice(0,120)+"…":s};
 // Проверка программы: запускаем её у учителя с вводом из условия, а потом с тайными вводами.
 // Возвращает null (всё верно), текст ошибки или undefined (Python ещё не готов, штрафа нет).
 async function verdictOf(code,t,p){
+  if(t.r)return rbxVerdict(code,t,p);
   const slow="Программа работает слишком долго. Нет ли бесконечного цикла? Следующая проверка через 20 секунд.";
   const res=await callPy(code,t.i?t.i.split("|"):[],1);
   if(res.loading)return undefined;
@@ -1317,6 +1981,7 @@ function onHost(id,m){
 }
 // Подсказка к задаче с кодом: начало образцового решения, но не весь ответ.
 function hintOf(t){
+  if(t.r)return hintLua(t);
   const have=new Set((t.s||"").split("\n").map(x=>x.trim()).filter(Boolean));
   const all=t.a.split("\n").filter(l=>l.trim()&&!l.trim().startsWith("#"));
   const fresh=all.filter(l=>!have.has(l.trim())),rem=fresh.length?fresh:all;
@@ -1428,7 +2093,7 @@ function finish(force){
   if(last)$("statbox").open=true;
   board();
   const next=!last&&$("auto").checked;
-  all({t:"end",last,next,gap:gapMs(),sol:t.a?"# Образцовое решение\n"+t.a:"",
+  all({t:"end",last,next,gap:gapMs(),sol:t.a?(t.r?"-- ":"# ")+"Образцовое решение\n"+t.a:"",
     text:(lines.join("\n")||"Никто не решил")+(t.o?"\nПравильный ответ: "+t.o[0]:"")+(t.w?"\nПочему так: "+t.w:"")});
   if(next)later(startRound,gapMs());
   $("next").disabled=paused;$("stop").disabled=true;
@@ -1501,13 +2166,14 @@ function onClient(m){
   $("game").hidden=false;$("msg").textContent="";$("sol").hidden=true;
   $("final").hidden=true;wrong=m.wrong||0;
   $("q").textContent=(round+1)+"/"+m.total+". "+task.q;
-  $("snippet").hidden=false;$("snippet").textContent=task.snippet;
+  $("snippet").hidden=!task.snippet;$("snippet").textContent=task.snippet;
   $("editor").hidden=task.choice;
   cm.setValue(task.start);cm.setCursor(cm.lineCount(),0);setTimeout(()=>cm.refresh());
   resetTerm();
   $("given").textContent=task.inputs.length
     ?"Для проверки программа получит ввод: "+task.inputs.join(", затем ")+". Чтобы попробовать самому, нажми ▶ Запустить и впиши это в консоли."
     :"Консоль:";
+  rbxPrep();
   $("opts").replaceChildren(...(m.opts||[]).map((v,i)=>{
     const b=document.createElement("button");
     b.textContent=v;
@@ -1556,6 +2222,280 @@ function lock(v){
   document.querySelectorAll("#opts button,#try,#run,#ti").forEach(el=>el.disabled=v);
   modLock(v);
   cm.setOption("readOnly",v?"nocursor":false);
+}
+</script>
+<script>
+/* ===== Roblox: 3D-превью деталей (чистый CSS, без библиотек) ===== */
+const RBX_DEF={Name:"Part",Color:[163,162,165],BrickColor:"Medium stone grey",Transparency:0,Reflectance:0,Material:"Plastic",Shape:"Block",
+  Size:[4,1,2],Position:[0,0.5,0],Orientation:[0,0,0],Anchored:false,CanCollide:true,CanTouch:true,CastShadow:true};
+const rbxFill=p=>({...RBX_DEF,...p});
+// как выглядит материал: слои фона поверх цвета детали
+const RBX_MAT={
+  SmoothPlastic:"linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,0) 55%)",
+  Glass:"linear-gradient(135deg,rgba(255,255,255,.55),rgba(255,255,255,.08) 45%,rgba(255,255,255,.3))",
+  Ice:"linear-gradient(135deg,rgba(255,255,255,.5),rgba(180,225,255,.15) 50%,rgba(255,255,255,.35))",
+  Wood:"repeating-linear-gradient(90deg,rgba(60,30,0,.2) 0 2px,rgba(60,30,0,0) 2px 9px),repeating-linear-gradient(90deg,rgba(255,255,255,.08) 0 1px,rgba(255,255,255,0) 1px 5px)",
+  WoodPlanks:"repeating-linear-gradient(0deg,rgba(40,20,0,.45) 0 2px,rgba(40,20,0,0) 2px 11px),repeating-linear-gradient(90deg,rgba(60,30,0,.14) 0 1px,rgba(60,30,0,0) 1px 6px)",
+  Metal:"linear-gradient(120deg,rgba(255,255,255,.6),rgba(255,255,255,.05) 35%,rgba(0,0,0,.3) 70%,rgba(255,255,255,.3))",
+  Foil:"linear-gradient(120deg,rgba(255,255,255,.75),rgba(255,255,255,.1) 30%,rgba(0,0,0,.2) 65%,rgba(255,255,255,.5))",
+  DiamondPlate:"repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 2px,rgba(255,255,255,0) 2px 7px),repeating-linear-gradient(-45deg,rgba(0,0,0,.25) 0 2px,rgba(0,0,0,0) 2px 7px)",
+  Grass:"radial-gradient(rgba(0,40,0,.3) 1px,rgba(0,0,0,0) 1.6px) 0 0/5px 5px,radial-gradient(rgba(255,255,255,.18) 1px,rgba(0,0,0,0) 1.6px) 2px 2px/5px 5px",
+  Sand:"radial-gradient(rgba(255,255,255,.45) 1px,rgba(0,0,0,0) 1.3px) 0 0/4px 4px,radial-gradient(rgba(120,80,0,.25) 1px,rgba(0,0,0,0) 1.3px) 2px 2px/4px 4px",
+  Brick:"linear-gradient(rgba(0,0,0,.35) 2px,rgba(0,0,0,0) 2px) 0 0/100% 12px,linear-gradient(90deg,rgba(0,0,0,.3) 2px,rgba(0,0,0,0) 2px) 0 0/24px 24px",
+  Concrete:"radial-gradient(rgba(0,0,0,.2) 1px,rgba(0,0,0,0) 1.5px) 0 0/4px 4px,radial-gradient(rgba(255,255,255,.2) 1px,rgba(0,0,0,0) 1.5px) 2px 2px/4px 4px",
+  Granite:"radial-gradient(rgba(0,0,0,.3) 1px,rgba(0,0,0,0) 1.4px) 0 0/3px 3px,radial-gradient(rgba(255,255,255,.3) 1px,rgba(0,0,0,0) 1.4px) 1px 2px/3px 3px",
+  Marble:"linear-gradient(115deg,rgba(255,255,255,0) 38%,rgba(0,0,0,.16) 40%,rgba(255,255,255,0) 43%,rgba(255,255,255,.3) 60%,rgba(255,255,255,0) 64%)",
+  Slate:"repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 1px,rgba(0,0,0,0) 1px 8px)",
+  Cobblestone:"radial-gradient(circle,rgba(0,0,0,0) 55%,rgba(0,0,0,.35) 62%) 0 0/13px 13px",
+  ForceField:"repeating-linear-gradient(60deg,rgba(255,255,255,.45) 0 1px,rgba(255,255,255,0) 1px 8px),repeating-linear-gradient(-60deg,rgba(255,255,255,.45) 0 1px,rgba(255,255,255,0) 1px 8px)",
+  Fabric:"repeating-linear-gradient(45deg,rgba(0,0,0,.1) 0 1px,rgba(0,0,0,0) 1px 3px)"
+};
+const RBX_ALPHA={Glass:.45,Ice:.7,ForceField:.45};   // материалы, через которые видно насквозь
+const rgbS=(c,a)=>"rgba("+c[0]+","+c[1]+","+c[2]+","+(a===undefined?1:a)+")";
+const shadeC=(c,f)=>c.map(v=>Math.max(0,Math.min(255,Math.round(f<1?v*f:v+(255-v)*(f-1)*1.6))));
+
+// куда упадёт свободная деталь: на пол или на деталь, которая стоит ниже
+function rbxRest(parts){
+  const ys=parts.map(p=>p.Position[1]);
+  parts.map((p,i)=>i).filter(i=>!parts[i].Anchored).sort((a,b)=>ys[a]-ys[b]).forEach(i=>{
+    const p=parts[i];
+    if(!p.CanCollide){ys[i]=-60;return}
+    let floor=0;
+    parts.forEach((q,j)=>{
+      if(j===i||!q.CanCollide||ys[j]>=ys[i])return;
+      if(Math.abs(q.Position[0]-p.Position[0])<(q.Size[0]+p.Size[0])/2-.01&&Math.abs(q.Position[2]-p.Position[2])<(q.Size[2]+p.Size[2])/2-.01)
+        floor=Math.max(floor,ys[j]+q.Size[1]/2);
+    });
+    ys[i]=Math.min(ys[i],floor+p.Size[1]/2);
+  });
+  return ys;
+}
+
+function rbxFace(w,h,tf,bg,o){
+  const d=document.createElement("div");
+  d.className="rbxf";
+  d.style.cssText="width:"+w.toFixed(1)+"px;height:"+h.toFixed(1)+"px;left:"+(-w/2).toFixed(1)+"px;top:"+(-h/2).toFixed(1)+"px;transform:"+tf+";background:"+bg+";opacity:"+o.alpha+(o.glow?";box-shadow:"+o.glow:"")+(o.filter?";filter:"+o.filter:"")+(o.edge?";outline:1px solid "+o.edge:"");
+  return d;
+}
+function rbxLayers(c,mat,refl,shade){
+  const L=[];
+  if(shade<1)L.push("linear-gradient(rgba(0,0,0,"+(1-shade).toFixed(2)+"),rgba(0,0,0,"+(1-shade).toFixed(2)+"))");
+  else if(shade>1)L.push("linear-gradient(rgba(255,255,255,"+Math.min(.5,(shade-1)*1.5).toFixed(2)+"),rgba(255,255,255,"+Math.min(.5,(shade-1)*1.5).toFixed(2)+"))");
+  if(refl>0)L.push("linear-gradient(135deg,rgba(255,255,255,"+(refl*.85).toFixed(2)+"),rgba(255,255,255,0) 65%)");
+  if(RBX_MAT[mat])L.push(RBX_MAT[mat]);
+  L.push("linear-gradient("+rgbS(c)+","+rgbS(c)+")");
+  return L.join(",");
+}
+
+function rbxPartEl(p,k,cam,o){
+  const c=p.Color,[sx,sy,sz]=p.Size.map(v=>v*k),mat=p.Material,neon=mat==="Neon";
+  const alpha=(1-p.Transparency)*(RBX_ALPHA[mat]||1);
+  const base={alpha:+alpha.toFixed(3),glow:neon?"0 0 "+(k*1.6).toFixed(0)+"px "+(k*.5).toFixed(0)+"px "+rgbS(c,.75):mat==="ForceField"?"0 0 "+(k).toFixed(0)+"px "+rgbS(c,.9):"",
+    filter:neon?"brightness(1.2) saturate(1.25)":"",edge:mat==="Glass"||mat==="Ice"?"rgba(255,255,255,.55)":""};
+  const root=document.createElement("div");
+  root.className="rbxp";
+  const sh=f=>neon?1:f;
+  if(p.Shape==="Ball"){
+    const d=Math.min(sx,sy,sz),b=document.createElement("div");
+    b.className="rbxf";
+    const hi=shadeC(c,1.5),lo=shadeC(c,.55);
+    b.style.cssText="width:"+d+"px;height:"+d+"px;left:"+(-d/2)+"px;top:"+(-d/2)+"px;border-radius:50%;transform:"+cam.inv+";opacity:"+base.alpha+";background:"+
+      (RBX_MAT[mat]&&mat!=="Wood"?RBX_MAT[mat]+",":"")+(p.Reflectance>0?"linear-gradient(135deg,rgba(255,255,255,"+(p.Reflectance*.8).toFixed(2)+"),rgba(255,255,255,0) 60%),":"")+
+      (neon?"radial-gradient(circle at 35% 30%,"+rgbS(shadeC(c,1.4))+","+rgbS(c)+" 70%)":"radial-gradient(circle at 35% 30%,"+rgbS(hi)+","+rgbS(c)+" 50%,"+rgbS(lo)+")")+
+      (base.glow?";box-shadow:"+base.glow:"")+(base.filter?";filter:"+base.filter:"");
+    root.append(b);
+  }else if(p.Shape==="Cylinder"){
+    const r=Math.min(sy,sz)/2,N=16,chord=2*r*Math.sin(Math.PI/N)+1.2,ap=r*Math.cos(Math.PI/N);
+    for(let i=0;i<N;i++){
+      const a=i*360/N,s=.78+.4*Math.sin(a*Math.PI/180);
+      root.append(rbxFace(sx,chord,"rotateX("+a+"deg) translateZ("+ap.toFixed(2)+"px)",rbxLayers(c,mat,p.Reflectance,sh(s)),base));
+    }
+    for(const sgn of [1,-1]){
+      const cap=rbxFace(2*r,2*r,"rotateY("+(90*sgn)+"deg) translateZ("+(sx/2).toFixed(2)+"px)",rbxLayers(c,mat,p.Reflectance,sh(sgn>0?.8:.65)),base);
+      cap.style.borderRadius="50%";root.append(cap);
+    }
+  }else{
+    const F=[
+      [sx,sy,"translateZ("+sz/2+"px)",.92],[sx,sy,"rotateY(180deg) translateZ("+sz/2+"px)",.6],
+      [sz,sy,"rotateY(90deg) translateZ("+sx/2+"px)",.74],[sz,sy,"rotateY(-90deg) translateZ("+sx/2+"px)",.62],
+      [sx,sz,"rotateX(90deg) translateZ("+sy/2+"px)",1.22],[sx,sz,"rotateX(-90deg) translateZ("+sy/2+"px)",.5]];
+    F.forEach(([w,h,tf,s])=>root.append(rbxFace(w,h,tf,rbxLayers(c,mat,p.Reflectance,sh(s)),base)));
+  }
+  return root;
+}
+
+// el: контейнер, parts: список деталей (как отдаёт Lua), o.fall: показать падение свободных деталей
+function rbxRender(el,parts,o){
+  o=o||{};
+  parts=(parts||[]).map(rbxFill);
+  const W=el.clientWidth||300,H=el.clientHeight||225;
+  const rest=o.fall?rbxRest(parts):null;
+  let maxH=0,top=1;
+  parts.forEach((p,i)=>{
+    const ys=rest&&rest[i]>-5?rest[i]:p.Position[1];
+    maxH=Math.max(maxH,Math.abs(p.Position[0])+p.Size[0]/2,Math.abs(p.Position[2])+p.Size[2]/2);
+    top=Math.max(top,p.Position[1]+p.Size[1]/2,ys+p.Size[1]/2);
+  });
+  const S=Math.max(10,Math.ceil(maxH*2+2)),k=Math.max(2.5,Math.min(22,W*.62/S,H*.98/S,H*.62/(top*.91)));
+  const cam={inv:"rotateY(38deg) rotateX(24deg)"};
+  el.replaceChildren();
+  const sc=document.createElement("div");
+  sc.className="rbxs";
+  sc.style.top=Math.round(H*.7)+"px";
+  const fl=document.createElement("div");
+  fl.className="rbxfloor";
+  const fw=S*k;
+  fl.style.cssText="width:"+fw+"px;height:"+fw+"px;left:"+(-fw/2)+"px;top:"+(-fw/2)+"px;background-size:"+(4*k)+"px "+(4*k)+"px";
+  sc.append(fl);
+  const anim=[];
+  parts.forEach((p,i)=>{
+    if(p.Transparency>=1)return;
+    const [px,py,pz]=p.Position,rot=p.Orientation,
+      pos=y=>"translate3d("+(px*k).toFixed(1)+"px,"+(-y*k).toFixed(1)+"px,"+(pz*k).toFixed(1)+"px) rotateY("+rot[1]+"deg) rotateX("+(-rot[0])+"deg) rotateZ("+(-rot[2])+"deg)";
+    const el2=rbxPartEl(p,k,cam,o);
+    const y1=rest?rest[i]:py;
+    el2.style.transform=pos(py);
+    if(y1!==py)anim.push([el2,pos(y1),Math.abs(py-y1)]);
+    // тень на полу: чем выше деталь, тем слабее
+    if(p.CastShadow&&y1>-5){
+      const h=Math.max(0,y1-p.Size[1]/2),sh=document.createElement("div");
+      sh.className="rbxsh";
+      const w=p.Size[0]*k,d=p.Size[2]*k;
+      sh.style.cssText="width:"+w+"px;height:"+d+"px;left:"+(-w/2+px*k)+"px;top:"+(-d/2+pz*k)+"px;opacity:"+(Math.max(.12,.5-h*.025)*(1-p.Transparency)).toFixed(2);
+      sc.append(sh);
+    }
+    sc.append(el2);
+  });
+  el.append(sc);
+  if(anim.length){
+    void sc.offsetWidth;
+    requestAnimationFrame(()=>anim.forEach(([e,tf,dist])=>{
+      e.style.transition="transform "+Math.min(1.1,.28+Math.sqrt(dist)*.17).toFixed(2)+"s cubic-bezier(.55,0,1,.6)";
+      e.style.transform=tf;
+    }));
+  }
+  // подпись: имена деталей и что с ними
+  const leg=document.createElement("div");
+  leg.className="rbxleg";
+  leg.textContent=parts.map((p,i)=>{
+    const n=p.Name+(p.Transparency>=1?" (невидима)":"");
+    return rest&&rest[i]<-5?n+" (провалилась вниз)":n;
+  }).join(" · ")||"деталей нет";
+  el.append(leg);
+}
+
+/* ================= Roblox Studio: Lua в отдельном потоке, проверка и подсказки ================= */
+// Lua работает в таком же отдельном потоке, как Python: бесконечный цикл не вешает страницу.
+let luaW=null,luaReady=false,luaPend=null,luaSeq=0,luaChain=Promise.resolve();
+const LUA_FAIL="Lua не загрузился. Проверь интернет и подожди пару секунд.";
+function luaWarm(){
+  if(luaW)return;
+  luaReady=false;
+  const url=URL.createObjectURL(new Blob([$("luaWorkerSrc").textContent],{type:"text/javascript"}));
+  const w=luaW=new Worker(url);
+  w.onmessage=e=>{
+    if(w!==luaW)return;
+    const m=e.data;
+    if(m.ready){luaReady=true;return}
+    if(m.fatal||(m.res&&m.res.loadfail)){
+      if(luaPend){clearTimeout(luaPend.timer);const p=luaPend;luaPend=null;p.resolve({loading:true,err:LUA_FAIL,out:[],parts:[]})}
+      w.terminate();luaW=null;return;   // в следующий раз попробуем загрузить заново
+    }
+    if(luaPend&&m.id===luaPend.id){clearTimeout(luaPend.timer);const p=luaPend;luaPend=null;p.resolve(m.res)}
+  };
+  w.onerror=()=>{if(w===luaW){w.terminate();luaW=null}};
+  w.postMessage({init:$("luaSrc").textContent});
+}
+const luaLit=v=>Array.isArray(v)?"{"+v.map(luaLit).join(",")+"}"
+  :v&&typeof v==="object"?"{"+Object.entries(v).map(([k,x])=>"["+luaLit(k)+"]="+luaLit(x)).join(",")+"}"
+  :typeof v==="string"?'"'+v.replace(/[\\"\n\r]/g,c=>({"\\":"\\\\",'"':'\\"',"\n":"\\n","\r":"\\r"}[c]))+'"':String(v);
+function callLua(code,scene,sp){
+  const p=luaChain.then(()=>new Promise(resolve=>{
+    luaWarm();
+    const id=++luaSeq;
+    // 4 секунды на сам код, а пока Lua ещё качается из интернета, ждём дольше
+    const timer=setTimeout(()=>{
+      luaPend=null;const cold=!luaReady;
+      if(luaW){luaW.terminate();luaW=null}
+      resolve(cold?{loading:true,err:LUA_FAIL,out:[],parts:[]}:{timeout:true,err:"Программа работает слишком долго. Нет ли бесконечного цикла?",out:[],parts:[]});
+    },luaReady?4000:20000);
+    luaPend={id,resolve,timer};
+    luaW.postMessage({id,code,scene:luaLit(scene||[]),sp});
+  }));
+  luaChain=p.catch(()=>{});
+  return p;
+}
+// понятная подсказка к частым ошибкам Roblox/Lua
+function luaHint(e){
+  const x=String(e);
+  const h=/is not a valid member of/.test(x)?"Такого свойства или объекта нет. Проверь написание: большие и маленькие буквы важны (Transparency, а не transparency)."
+    :/Unable to assign property/.test(x)?"Значение не того типа: числа пишем без кавычек, текст в кавычках, а true и false без кавычек."
+    :/cannot be assigned to/.test(x)?"Часть значения менять нельзя. Задай новое значение целиком, например Vector3.new(...)."
+    :/Expected ':' not '\.'/.test(x)?"Методы вызываются через двоеточие, например part:Destroy()."
+    :/attempt to (index|call) a nil value/.test(x)?"Ты обращаешься к тому, чего нет (nil). Проверь имя детали и скобки."
+    :/expected near|unexpected symbol|<eof>|malformed number|unfinished string|'end' expected/.test(x)?"Ошибка в записи кода: проверь скобки, кавычки, знак = и слово end. Номер строки указан в начале сообщения."
+    :"";
+  return h?"\n💡 "+h:"";
+}
+const luaCode=c=>c.replace(/--.*$/gm,"");   // без комментариев
+const RBX_TOL={Color:2,Orientation:1};
+const rbxEq=(k,a,v)=>Array.isArray(v)?Array.isArray(a)&&v.every((x,i)=>Math.abs(a[i]-x)<=(RBX_TOL[k]||.01)):typeof v==="number"?typeof a==="number"&&Math.abs(a-v)<=.001:a===v;
+const rbxVal=(k,v)=>Array.isArray(v)?(k==="Color"?"RGB ":"")+v.join(", "):String(v);
+// Проверка Roblox-задачи: код выполняется у учителя, а потом свойства деталей сравниваются с тем, что нужно.
+// Возвращает null (всё верно), текст ошибки или undefined (Lua ещё не готов, штрафа нет).
+async function rbxVerdict(code,t,p){
+  const res=await callLua(code,t.r.scene,t.r.sp===undefined?0:t.r.sp);
+  if(res.loading)return undefined;
+  if(res.timeout){p.cool=Date.now()+20000;return "Программа работает слишком долго. Нет ли бесконечного цикла? Следующая проверка через 20 секунд."}
+  if(res.err)return "В коде ошибка:\n"+res.err+luaHint(res.err);
+  for(const g of t.r.goal){
+    const {i,...props}=g,part=res.parts.find(q=>q.id===i);
+    if(!part)return "Деталь пропала со сцены. Не удаляй её.";
+    for(const [k,v] of Object.entries(props))
+      if(!rbxEq(k,part[k],v))return "У детали «"+part.Name+"» свойство "+k+" пока не такое, как нужно (сейчас: "+rbxVal(k,part[k])+").";
+  }
+  if(t.n&&!t.n.test(luaCode(code)))return "Результат верный, но реши тем способом, что в задании.";
+  return null;
+}
+// подсказка 💡 для задач с Lua: начало решения
+function hintLua(t){
+  const have=new Set((t.s||"").split("\n").map(x=>x.trim()).filter(Boolean));
+  const all=t.a.split("\n").filter(l=>l.trim()&&!l.trim().startsWith("--"));
+  const fresh=all.filter(l=>!have.has(l.trim())),rem=fresh.length?fresh:all;
+  if(rem.length>=2)return rem.slice(0,Math.ceil(rem.length/2)).join("\n")+"\n-- дальше допиши сам";
+  const l=rem[0],k=l.indexOf("=");
+  return (k>0?l.slice(0,k+1)+" …":l.slice(0,Math.ceil(l.length/2))+" …")+(t.w?"\n-- "+t.w:"");
+}
+
+// Экран ученика для Roblox-задачи: картинка-цель, твоя деталь, консоль
+function rbxPrep(){
+  const r=task.rbx,code=!task.choice;
+  $("rbx").hidden=!r;
+  $("term").hidden=!!r;$("rbxOut").hidden=!(r&&code);
+  cm.setOption("mode",r?"lua":"python");
+  if(!r)return;
+  luaWarm();
+  $("rbxViewBox").hidden=!code;
+  $("rbxGoalBox").hidden=!r.pic;
+  $("rbxGoalCap").textContent=code?"Нужно получить":"Смотри на картинку";
+  if(code)rbxRender($("rbxView"),r.scene,{fall:false});
+  if(r.pic)rbxRender($("rbxGoal"),r.pic,{fall:false});
+  $("rbxOut").className="";$("rbxOut").textContent="";
+  $("given").textContent=code?"Нажми ▶ Запустить: справа появится твоя деталь, а ниже сообщения и ошибки. Свойства задаются так: part.Свойство = значение.":"";
+}
+async function rbxTry(){
+  if(done||paused||$("try").disabled)return;
+  const code=cm.getValue(),gen=++sess.gen,o=$("rbxOut");
+  o.className="dim";o.textContent="⏳ Запускаю…";
+  const res=await callLua(code,task.rbx.scene,task.rbx.sp);
+  if(gen!==sess.gen)return;
+  if(res.loading){o.className="err";o.textContent="⚠ "+LUA_FAIL;return}
+  rbxRender($("rbxView"),res.parts,{fall:true});
+  const text=(res.out||[]).join("\n"),tail=document.createElement("span");
+  o.className="";o.textContent=text?text+"\n":"";
+  if(res.err){tail.className="err";tail.textContent="⚠ "+res.err+luaHint(res.err)}
+  else{tail.className="dim";tail.textContent=(text?"":"(ничего не выведено)\n")+"▪ код выполнен без ошибок"}
+  o.append(tail);o.scrollTop=o.scrollHeight;
 }
 </script>
 <script>
