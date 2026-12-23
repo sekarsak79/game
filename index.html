@@ -173,7 +173,7 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 #todo li::before{content:"▸";position:absolute;left:8px;color:var(--blue)}
 #gbody{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;align-items:start}
 #gbody.noside{grid-template-columns:minmax(0,1fr)}
-#gside{position:sticky;top:8px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 16px);overflow:auto}
+#gside{display:flex;flex-direction:column;gap:12px}
 #gside h3{margin:0 0 6px;font-size:1rem}
 #abil{display:flex;flex-direction:column;gap:8px;margin:0}
 #abil button{text-align:left}
@@ -188,8 +188,7 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 .CodeMirror-hint{color:#fff;padding:3px 10px;border-radius:4px}
 li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
 .hintdesc{font:12px system-ui,sans-serif;opacity:.75;margin-left:14px}
-@media(max-width:980px){#gbody{grid-template-columns:minmax(0,1fr)}#gside{position:static;max-height:none}#q{font-size:1.4rem}}
-#cheatT{max-height:340px;overflow:auto;padding-right:2px}
+@media(max-width:980px){#gbody{grid-template-columns:minmax(0,1fr)}#q{font-size:1.4rem}}
 </style>
 </head>
 <body>
@@ -308,9 +307,8 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
   <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
   <pre id="hintbox" hidden></pre>
     </div>
-    <details id="cheat" open hidden><summary>📖 Шпаргалка: свойства детали</summary>
+    <details id="cheat" open hidden><summary title="Нажми на строку, чтобы вставить название в код. Подсказки в редакторе вызываются и вручную: Ctrl+Пробел">📖 Шпаргалка: свойства детали</summary>
       <div id="cheatT"></div>
-      <p class="small">script.Parent это деталь, в которой лежит скрипт. workspace.Имя это деталь по имени. Подсказки в редакторе появляются сами, как в Studio (Ctrl+Пробел вызывает их вручную).</p>
     </details>
   </aside></div>
 </section>
