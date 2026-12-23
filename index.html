@@ -171,9 +171,9 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 #todo{margin:0 0 12px;padding:0;list-style:none;font-size:1.3rem;font-weight:700;line-height:1.35}
 #todo li{position:relative;padding:3px 0 3px 30px}
 #todo li::before{content:"▸";position:absolute;left:8px;color:var(--blue)}
-#gbody{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;align-items:start}
-#gbody.noside{grid-template-columns:minmax(0,1fr)}
-#gside{display:flex;flex-direction:column;gap:12px}
+#gbody{display:flex;flex-direction:column}
+#gside{order:-1}
+#gside{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin:0 0 8px}
 #gside h3{margin:0 0 6px;font-size:1rem}
 #abil{display:flex;flex-direction:column;gap:8px;margin:0}
 #abil button{text-align:left}
@@ -189,6 +189,22 @@ html.maint #maint{display:flex;position:fixed;inset:0;z-index:1000;align-items:c
 li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
 .hintdesc{font:12px system-ui,sans-serif;opacity:.75;margin-left:14px}
 @media(max-width:980px){#gbody{grid-template-columns:minmax(0,1fr)}#q{font-size:1.4rem}}
+
+/* минимализм: способности и шпаргалка — компактные, вне карточки задачи */
+#gside h3{display:none}
+#abilbox{display:contents}
+#abil{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}
+#abil button,#gside #abilbox>button{font-size:.85rem;padding:5px 10px;border-width:1px;opacity:.9}
+#cheat{border-width:1px;padding:4px 8px;font-size:.85rem;flex:1 1 100%}
+#cheat summary{font-size:.85rem;cursor:pointer}
+#hintbox{flex:1 1 100%}
+@media(min-width:1700px){
+  #gside{position:fixed;left:calc(50% + 664px);top:110px;width:min(210px,calc(50vw - 680px));flex-direction:column;flex-wrap:nowrap;gap:6px;margin:0;z-index:5}
+  #abil{flex-direction:column}
+  #abil button,#gside #abilbox>button{text-align:left;width:100%}
+  #abilbox{display:block}
+  #cheat{flex:none;max-height:calc(100vh - 260px);overflow:auto;background:var(--card)}
+}
 </style>
 </head>
 <body>
@@ -307,7 +323,7 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
   <button id="shield" type="button" hidden title="Один раз за игру: задача засчитается на максимум баллов">🛡 Щит</button></p>
   <pre id="hintbox" hidden></pre>
     </div>
-    <details id="cheat" open hidden><summary title="Нажми на строку, чтобы вставить название в код. Подсказки в редакторе вызываются и вручную: Ctrl+Пробел">📖 Шпаргалка: свойства детали</summary>
+    <details id="cheat" hidden><summary title="Нажми на строку, чтобы вставить название в код. Подсказки в редакторе вызываются и вручную: Ctrl+Пробел">📖 Шпаргалка: свойства детали</summary>
       <div id="cheatT"></div>
     </details>
   </aside></div>
