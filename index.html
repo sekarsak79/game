@@ -299,6 +299,9 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
     <fieldset id="topics"><legend>Темы задач</legend></fieldset>
     <p id="hostmsg"></p>
     <p><label><input type="checkbox" id="iplay" checked> Я тоже играю</label></p>
+    <p><label>Режим игры: <select id="mode">
+      <option value="timer">⏱ Таймер: на ответ есть время, ошибаться можно, чем быстрее, тем больше баллов</option>
+      <option value="one">☝ Один ответ: одна попытка, без таймера, верно = 10 баллов. Раунд идёт, пока не ответят все</option></select></label></p>
     <p><label>Время на обдумывание и ответ:
       <select id="tlim">
         <option value="0">как у задачи (45 с вопросы, 150 с код)</option>
@@ -324,7 +327,7 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
       </div>
     </fieldset>
   </div>
-  <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
+  <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button> <span id="ansprog" class="small" role="status"></span>
   <p class="hostbar" id="readbar">
     <span>Время на чтение задачи:</span>
     <button type="button" class="small" id="thMinus" aria-label="Меньше на 5 секунд">−5</button>
@@ -1453,6 +1456,7 @@ $("term").onclick=()=>{if(!$("ti").hidden&&!$("ti").disabled&&!getSelection().to
 // а время, ошибки и баллы считает хост. Поэтому «подделать» их из консоли браузера нельзя.
 function submit(){
   if(done||paused||$("run").disabled)return;
+  if(oneMode&&!confirm("Это твой единственный ответ. Исправить его будет нельзя. Отправить?"))return;
   const r=round;
   $("run").disabled=true;$("msg").textContent="Проверяю…";
   send({t:"ans",round:r,code:cm.getValue()});
@@ -1811,7 +1815,7 @@ $("thNow").onclick=()=>{
   if(!live||!H||paused||Date.now()>=H.open)return;
   const ms=5000;
   H.open+=ms;H.think+=ms;
-  later(finish,Math.max(0,H.open-Date.now())+(1+H.lim)*1000);
+  if(!H.one)later(finish,Math.max(0,H.open-Date.now())+(1+H.lim)*1000);
   all({t:"extend",ms});
 };
 const gapMs=()=>Math.max(3,Math.min(120,Math.round(+$("gap").value)||10))*1000;
@@ -1821,7 +1825,7 @@ function snapshot(){
   const ps={};
   for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used}}
   return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,drawAfter,themes,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{drawOn:$("drawOn").checked,drawMin:$("drawMin").value,assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+    ui:{mode:$("mode").value,drawOn:$("drawOn").checked,drawMin:$("drawMin").value,assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1835,7 +1839,7 @@ function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("assist").checked=u.assist!==false;$("drawOn").checked=u.drawOn!==false;if(u.drawMin)$("drawMin").value=u.drawMin;drawAfter=s.drawAfter||[];themes=s.themes||[];renderThemes();$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
+  $("assist").checked=u.assist!==false;$("drawOn").checked=u.drawOn!==false;if(u.drawMin)$("drawMin").value=u.drawMin;drawAfter=s.drawAfter||[];themes=s.themes||[];renderThemes();if(u.mode)$("mode").value=u.mode;$("tlim").disabled=$("mode").value==="one";$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
@@ -1865,10 +1869,10 @@ function renderResume(){
 /* --- учитель --- */
 const byeT={};
 function roundMsg(id){
-  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,mods:H.mods,play:$("iplay").checked};
+  const o={t:"round",round,total:deck.length,task:{...publicTask(H.t),limit:H.lim},opts:H.opts,mods:H.mods,play:$("iplay").checked,one:!!H.one};
   const p=id&&players[id];
   o.think=H.think;
-  if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined)o.solved=true;
+  if(p){o.after=Math.max(0,Date.now()-(H.open-H.think));o.wrong=p.wrong||0;if(p.res!==undefined||p.done)o.solved=true;
     o.used={...(p.used||{})};o.modNow=p.modRound===round;if(p.keep)o.opts=p.keep;if(p.hintText)o.hint=p.hintText}
   return o;
 }
@@ -2052,8 +2056,8 @@ async function verdictOf(code,t,p){
   return null;
 }
 function accept(id,p,time){
-  p.res=time;
-  reply(id,{t:"verdict",round,ok:true});
+  p.res=time;p.done=true;
+  reply(id,{t:"verdict",round,ok:true,quiet:!!(H&&H.one)});
   checkAll();
 }
 function onHost(id,m){
@@ -2078,13 +2082,14 @@ function onHost(id,m){
   if(m.t!=="ans")return;
   const p=players[id],now=Date.now();
   // ответ принимается один раз, в свой раунд, не раньше конца «Думаем» и не на паузе
-  if(!live||H.draw||paused||!p||p.late||m.round!==round||p.res!==undefined||p.busy||now<H.open-300)return;
+  if(!live||H.draw||paused||!p||p.late||m.round!==round||p.res!==undefined||p.done||p.busy||now<H.open-300)return;
   const t=H.t,time=Math.max(0,(now-H.open)/1000);
   if(t.o){
     // вариант ответа: ученик присылает только номер, а правильный ответ знает один хост
     if(!Number.isInteger(m.i)||typeof H.opts[m.i]!=="string")return;
     if(p.keep&&!p.keep.includes(H.opts[m.i]))return;   // этот вариант убрал 50/50
     if(H.opts[m.i]===t.o[0])return accept(id,p,time);
+    if(H.one){p.wrong++;p.done=true;reply(id,{t:"verdict",round,final:true});checkAll();persist();return}
     (p.tried||(p.tried=[])).push(H.opts[m.i]);
     p.wrong++;
     return reply(id,{t:"verdict",round,ok:false,wrong:p.wrong,text:"Мимо. Попробуй другой вариант, но баллов станет меньше."});
@@ -2105,6 +2110,7 @@ function onHost(id,m){
       return reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:2,text:"Проверка сейчас занята или Python ещё загружается. Попробуй через пару секунд, штрафа нет."});
     }
     p.wrong++;
+    if(H.one){p.done=true;reply(id,{t:"verdict",round:r,final:true});checkAll();persist();return}
     const w=Math.max(3,Math.ceil((p.cool-Date.now())/1000));
     reply(id,{t:"verdict",round:r,ok:false,wrong:p.wrong,wait:w,text:v+"\nПовторить можно через "+w+" с."});
   });
@@ -2124,7 +2130,7 @@ function hintOf(t){
 function hostMod(id,m){
   const p=players[id],k=m.k;
   if(!p||!["fifty","hint","shield"].includes(k))return;
-  if(!live||paused||!H||!H.mods||!H.mods[k]||p.late||m.round!==round||p.res!==undefined||Date.now()<H.open-300)return;
+  if(!live||paused||!H||!H.mods||!H.mods[k]||p.late||m.round!==round||p.res!==undefined||p.done||Date.now()<H.open-300)return;
   const deny=text=>reply(id,{t:"moddeny",round,text});
   p.used=p.used||{};
   if(p.modRound===round)return deny("В одном раунде можно использовать только одну способность.");
@@ -2155,7 +2161,8 @@ function hostMod(id,m){
 function checkAll(){
   if(live&&H&&H.draw){drawCheck();return}
   const active=Object.entries(players).filter(([id,p])=>!p.late&&!p.off&&(id!=="host"||$("iplay").checked));
-  if(live&&active.length&&active.every(([,p])=>p.res!==undefined))finish();
+  if(live&&active.length&&active.every(([,p])=>p.res!==undefined||p.done))finish();
+  else if(live&&H&&H.one)$("ansprog").textContent="Ответили: "+active.filter(([,p])=>p.res!==undefined||p.done).length+" из "+active.length;
 }
 function startRound(){
   if(live||paused)return;
@@ -2172,13 +2179,13 @@ function startRound(){
   round++;
   const t=deck[round];
   resumeNote="";
-  Object.values(players).forEach(p=>{delete p.res;delete p.late;delete p.keep;delete p.hintText;delete p.shield;p.tried=[];p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
+  Object.values(players).forEach(p=>{delete p.res;delete p.done;delete p.late;delete p.keep;delete p.hintText;delete p.shield;p.tried=[];p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
   if(t.draw){startDraw(t);return}
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
   const opts=t.o&&shuffle(t.o),now=Date.now();
-  H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked,assist:$("assist").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
+  H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked,assist:$("assist").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t),one:$("mode").value==="one"};
   all(roundMsg());persist();
-  later(finish,H.think+(1+H.lim)*1000);
+  if(!H.one)later(finish,H.think+(1+H.lim)*1000);
 }
 $("next").onclick=startRound;
 $("auto").onchange=()=>{if(!$("auto").checked&&!live)cancel()};
@@ -2213,11 +2220,11 @@ function finish(force){
     if(!finishCap)finishCap=Date.now()+8000;
     if(Date.now()<finishCap){setTimeout(finish,250);return}
   }
-  finishCap=0;
+  finishCap=0;$("ansprog").textContent="";
   live=false;cancel();
   const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=p.shield?10:pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n+(p.shield?" 🛡":"")});
+  const lines=win.map(p=>{const n=p.shield||H.one?10:pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n+(p.shield?" 🛡":"")});
   const act=Object.entries(players).filter(([id,p])=>!p.late&&(!p.off||p.res!==undefined)&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
   const okP=act.filter(p=>p.res!==undefined);
   history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
@@ -2269,7 +2276,8 @@ function onClient(m){
     // ответ учителя на нашу попытку: верно или нет, сколько ошибок и когда можно повторить
     if(m.round!==round||done)return;
     clearTimeout(watch);
-    wrong=m.wrong;
+    wrong=m.wrong||0;
+    if(m.final){solved();return}
     if(m.ok){if(m.shield){usedMods.shield=true;modNow=true}solved(m.shield);return}
     $("msg").textContent=m.text;
     if(!task.choice)cooldown(m.wait||0);
@@ -2293,7 +2301,7 @@ function onClient(m){
   if(m.after!==undefined&&m.round===round&&task)return;   // повтор для вернувшегося игрока: раунд у него уже открыт
   if(m.used!==undefined)usedMods=m.used;else if(m.round===0)usedMods={};
   modNow=!!m.modNow;
-  round=m.round;task=m.task;done=isHost&&!m.play;
+  round=m.round;task=m.task;done=isHost&&!m.play;oneMode=!!m.one;$("tbar").hidden=false;
   {const mm=m.mods||{};curMods=mm;
    $("fifty").hidden=!(mm.fifty&&m.task.choice);$("hint").hidden=!(mm.hint&&!m.task.choice);$("shield").hidden=!mm.shield;
    $("hintbox").hidden=!m.hint;$("hintbox").textContent=m.hint?"💡 Подсказка:\n"+m.hint:"";
@@ -2314,6 +2322,7 @@ function onClient(m){
     b.textContent=v;
     b.onclick=()=>{
       if(done||paused)return;
+      if(oneMode&&!confirm("Это твой единственный ответ. Исправить его будет нельзя. Отправить?"))return;
       b.disabled=true;
       send({t:"ans",round,i});
     };
@@ -2328,6 +2337,7 @@ function onClient(m){
     const left=(startAt-performance.now())/1000;
     if(left>0){$("phase").textContent="Думаем…";bar(left/(thinkMs/1000),"var(--yellow)");clock("Старт через "+Math.ceil(left)+" с","");if(isHost)$("thNow").hidden=false;return}
     if(!open){open=true;if(isHost)$("thNow").hidden=true;if(!done){lock(false);cm.focus()}}
+    if(oneMode){bar(0,"");clock("","");$("tbar").hidden=true;$("phase").textContent=done?"Идёт раунд":"Решай! Дай один ответ: второй попытки не будет";return}
     const lim=task.limit,f=1+left/lim;
     bar(f,f>.5?"var(--ok)":f>.2?"orange":"var(--bad)");
     $("phase").textContent=done?"Идёт раунд":document.body.classList.contains("chill")?"Решай!":"Решай! Сейчас можно получить "+pts(-left,lim,wrong);
@@ -2341,11 +2351,11 @@ function onClient(m){
 // Верный ответ подтвердил учитель. Здесь только меняется экран, баллы считает хост.
 function solved(shield){
   done=true;lock(true);
-  $("msg").textContent=shield?"🛡 Щит сработал: задача засчитана на максимум. Ждём остальных.":"Верно! Ждём остальных.";
+  $("msg").textContent=shield?"🛡 Щит сработал: задача засчитана на максимум. Ждём остальных.":oneMode?"✔ Ответ принят. Результат узнаешь в конце раунда. Ждём остальных.":"Верно! Ждём остальных.";
 }
 // способности: по одной за раунд, каждая один раз за игру (всё проверяет учитель)
 const MODS=[["fifty","🎯 50/50"],["hint","💡 Подсказка"],["shield","🛡 Щит"]];
-let usedMods={},modNow=false;
+let usedMods={},modNow=false,oneMode=false;
 const modUI=()=>MODS.forEach(([k,l])=>{$(k).textContent=usedMods[k]?l+" (использовано)":l});
 const modLock=v=>{MODS.forEach(([k])=>{$(k).disabled=v||!!usedMods[k]||modNow});modUI()};
 MODS.forEach(([k])=>{$(k).onclick=()=>{
@@ -2388,7 +2398,7 @@ function renderThemes(){
 }
 $("themeOk").onclick=()=>{themes.forEach(x=>{if(x.ok===null)x.ok=true});renderThemes();persist()};
 $("themeAdd").onclick=()=>{const v=$("themeOwn").value.replace(/\s+/g," ").trim().slice(0,40);if(!v)return;themes.push({text:v,by:"",ok:true,used:false});$("themeOwn").value="";renderThemes();persist()};
-$("drawOn").onchange=()=>{board()};$("drawMin").onchange=()=>persist();
+$("mode").onchange=()=>{$("tlim").disabled=$("mode").value==="one";persist()};$("drawOn").onchange=()=>{board()};$("drawMin").onchange=()=>persist();
 function hostTheme(id,m){
   const p=players[id];if(!p||!$("drawOn").checked)return;
   const text=String(m.text||"").replace(/\s+/g," ").trim().slice(0,40);
