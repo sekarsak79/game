@@ -205,6 +205,39 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
   #abilbox{display:block}
   #cheat{flex:none;max-height:calc(100vh - 260px);overflow:auto;background:var(--card)}
 }
+/* рисовальные раунды */
+#draw{position:relative}
+#dphrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#dphase{font-weight:800;font-size:1.3rem;margin:0 0 6px}
+#dclock{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.5rem;white-space:nowrap}
+#dtheme{font-size:1.9rem;font-weight:800;line-height:1.25;margin:8px 0 12px;padding:10px 14px;border-left:8px solid var(--yellow);background:rgba(255,212,59,.14);border-radius:0 10px 10px 0}
+#dtheme small{display:block;font-size:.8rem;font-weight:700;opacity:.65;letter-spacing:.05em}
+#dcv{display:block;width:100%;max-width:760px;aspect-ratio:3/2;background:#fff;border:3px solid var(--blue);border-radius:10px;touch-action:none;cursor:crosshair}
+#dtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+#dcolors,#dsizes{display:flex;gap:6px;flex-wrap:wrap}
+#dcolors button{width:36px;height:36px;padding:0;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px #8886}
+#dcolors button.sel,#dsizes button.sel,#dErase.sel{box-shadow:0 0 0 4px var(--yellow);border-color:var(--ink)}
+#dsizes button,#dtools>button{padding:4px 12px}
+#dpaint.sent #dtools,#dpaint.sent #dcv{opacity:.6;pointer-events:none}
+#dimg{display:block;width:100%;max-width:760px;aspect-ratio:3/2;object-fit:contain;background:#fff;border:3px solid var(--blue);border-radius:10px}
+#dwho{font-weight:700;margin:8px 0 4px}
+#dstars{display:flex;gap:8px}
+#dstars button{font-size:2.4rem;line-height:1;padding:2px 12px;color:#8887;border-width:2px}
+#dstars button.sel{color:#f5b301;border-color:#f5b301}
+#dresl{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#dresl li{display:flex;gap:12px;align-items:center;padding:8px;border:2px solid var(--blue);border-radius:10px}
+#dresl li:first-child{border-color:var(--yellow);background:rgba(255,212,59,.14)}
+#dresl img{width:150px;aspect-ratio:3/2;object-fit:contain;background:#fff;border-radius:6px;flex:none}
+#dmsg{font-weight:700}
+#dprog{font-weight:700;color:var(--blue)}
+#themeBox ul{list-style:none;padding:0;margin:6px 0}
+#themeBox li.th{display:flex;gap:6px;align-items:center;padding:2px 0}
+#themeBox li.th span{flex:1}
+#themeBox li.yes span{color:var(--ok);font-weight:700}
+#themeBox li.no span{text-decoration:line-through;opacity:.55}
+#themeBtn{position:fixed;left:12px;bottom:52px;z-index:70;padding:6px 12px;font-size:.9rem}
+#themeMsg{min-height:1.4em;font-weight:700}
+@media(max-width:600px){#dresl img{width:100px}}
 </style>
 </head>
 <body>
@@ -280,6 +313,16 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
       <label><input type="checkbox" id="modShield"> 🛡 Щит: задача засчитывается как решённая идеально, на максимум баллов (любая задача)</label>
       <p class="small" style="margin:6px 0 0">В одном раунде игрок может использовать только одну способность, каждую по одному разу за игру.</p>
     </fieldset>
+    <fieldset id="drawset"><legend>🎨 Раунды-перерывы с рисунком</legend>
+      <label><input type="checkbox" id="drawOn" checked> Раз в каждые 10 задач, в случайном месте: все рисуют на тему, потом по очереди оценивают рисунки друг друга (1–5 звёзд). Очки = средняя оценка × 10.</label><br>
+      <label>Время на рисунок: <select id="drawMin"><option value="2">2 минуты</option><option value="3">3 минуты</option><option value="5" selected>5 минут</option><option value="7">7 минут</option><option value="10">10 минут</option></select></label>
+      <div id="themeBox"><b>Темы от игроков</b> <span class="small" id="themeCnt"></span>
+        <ul id="themeList"></ul>
+        <button type="button" class="small" id="themeOk" title="Одобрить все темы, которые ещё не отмечены">✓ Одобрить все новые</button>
+        <input id="themeOwn" maxlength="40" placeholder="Своя тема" size="18"> <button type="button" class="small" id="themeAdd">Добавить</button>
+        <p class="small" style="margin:6px 0 0">В раунде рисунка тема выбирается случайно среди одобренных. Если одобренных нет, берётся тема из готового списка.</p>
+      </div>
+    </fieldset>
   </div>
   <button class="main" id="next">Начать раунд</button> <button id="stop" disabled>Завершить раунд</button>
   <p class="hostbar" id="readbar">
@@ -328,9 +371,36 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
     </details>
   </aside></div>
 </section>
+<section id="draw" hidden>
+  <div id="dphrow"><p id="dphase"></p><span id="dclock" aria-hidden="true"></span></div>
+  <div class="bar"><i id="dfill"></i></div>
+  <p id="dtheme"></p>
+  <div id="dpaint">
+    <canvas id="dcv" width="600" height="400" aria-label="Холст для рисунка"></canvas>
+    <div id="dtools">
+      <span id="dcolors"></span><span id="dsizes"></span>
+      <button type="button" id="dErase" title="Ластик">🧽 Ластик</button>
+      <button type="button" id="dUndo" title="Отменить последний штрих">↶ Отмена</button>
+      <button type="button" id="dClear" title="Стереть всё (потом можно отменить)">🗑 Очистить</button>
+      <button type="button" class="main" id="dDone">✔ Готово</button>
+    </div>
+  </div>
+  <div id="dvote" hidden>
+    <img id="dimg" alt="Рисунок игрока">
+    <p id="dwho"></p>
+    <div id="dstars"></div>
+  </div>
+  <div id="dres" hidden><ol id="dresl"></ol></div>
+  <p id="dmsg"></p>
+  <p id="dprog" hidden></p>
+</section>
 <section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
 </div>
 <div><button id="pause" hidden title="Пауза">⏸</button></div>
+<button id="themeBtn" type="button" hidden title="Предложить тему для рисунка">🎨 Тема</button>
+<dialog id="themeDlg"><h2>Тема для рисунка</h2><p>Придумай тему. Учитель выберет, какие из них сыграют.</p>
+  <p><input id="themeIn" maxlength="40" placeholder="Например: кот-программист" size="28"> <button class="main" type="button" id="themeSend">Отправить</button></p>
+  <p id="themeMsg" role="status"></p><button type="button" id="themeClose">Закрыть</button></dialog>
 <button id="chill" type="button" aria-pressed="false" title="Спокойный режим: таймер скрыт. Баллы не меняются.">🌿 Чилл</button>
 </div>
 </main>
@@ -1750,8 +1820,8 @@ $("gap").onchange=()=>{$("gap").value=gapMs()/1000;persist()};
 function snapshot(){
   const ps={};
   for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used}}
-  return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+  return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,drawAfter,themes,round,live,history,banned,players:ps,note:resumeNote,
+    ui:{drawOn:$("drawOn").checked,drawMin:$("drawMin").value,assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1760,19 +1830,19 @@ function persist(now){
   const go=()=>ls.set(HKEY,snapshot());
   if(now)go();else saveT=setTimeout(go,300);
 }
-function resetGame(){setRead(10,false);players={};history=[];round=-1;live=false;deck=[];banned=[];gameTopics=[];resumeNote="";H=null}
+function resetGame(){drawAfter=[];themes=[];if(typeof renderThemes==="function")renderThemes();setRead(10,false);players={};history=[];round=-1;live=false;deck=[];banned=[];gameTopics=[];resumeNote="";H=null}
 function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("assist").checked=u.assist!==false;$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
+  $("assist").checked=u.assist!==false;$("drawOn").checked=u.drawOn!==false;if(u.drawMin)$("drawMin").value=u.drawMin;drawAfter=s.drawAfter||[];themes=s.themes||[];renderThemes();$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
   for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host",used:p.used||(p.used50?{fifty:true}:{})};
   if(!players.host)players.host={name:myName(),av:avatar,score:0};
   round=typeof s.round==="number"?s.round:-1;
-  if(round>=0){deck=TASKS.filter(t=>gameTopics.includes(t.g));if(!deck.length||round>=deck.length)round=-1}
+  if(round>=0){deck=mergeDraw(TASKS.filter(t=>gameTopics.includes(t.g)),drawAfter);if(!deck.length||round>=deck.length)round=-1}
   // раунд, который шёл в момент вылета, начнём заново: баллы за него ещё не начислялись
   if(s.live){if(round>=0)round--;resumeNote="Учитель вернулся. Прерванный раунд сыграем заново."}
 }
@@ -1805,7 +1875,8 @@ function roundMsg(id){
 // вернувшемуся игроку отправляем то, что он пропустил
 function sync(id){
   const p=players[id];if(!p||!hnet)return;
-  if(live&&H&&!p.late)hnet.send(id,roundMsg(id));
+  if(live&&H&&H.draw)drawSync(id);
+  else if(live&&H&&!p.late)hnet.send(id,roundMsg(id));
   else if(!live&&resumeNote)hnet.send(id,{t:"end",last:false,next:false,gap:0,sol:"",text:resumeNote});
 }
 function hostIn(id,m){
@@ -1946,8 +2017,8 @@ function board(){
   // ученикам уходят только имя, аватарка, счёт и «в сети» (без служебных id), учителю ещё id для кнопки «исключить»
   const full=Object.entries(players).sort((a,b)=>b[1].score-a[1].score)
     .map(([id,p])=>({id,name:p.name,av:p.av,score:p.score,off:!!p.off}));
-  if(hnet)hnet.all({t:"board",list:full.map(({id,...r})=>r)});
-  onClient({t:"board",list:full});
+  if(hnet)hnet.all({t:"board",draw:$("drawOn").checked,list:full.map(({id,...r})=>r)});
+  onClient({t:"board",draw:$("drawOn").checked,list:full});
   persist();
 }
 
@@ -2001,10 +2072,13 @@ function onHost(id,m){
     board();sync(id);return;
   }
   if(m.t==="mod"){hostMod(id,m);return}
+  if(m.t==="theme"){hostTheme(id,m);return}
+  if(m.t==="drawing"){hostDrawing(id,m);return}
+  if(m.t==="vote"){hostVote(id,m);return}
   if(m.t!=="ans")return;
   const p=players[id],now=Date.now();
   // ответ принимается один раз, в свой раунд, не раньше конца «Думаем» и не на паузе
-  if(!live||paused||!p||p.late||m.round!==round||p.res!==undefined||p.busy||now<H.open-300)return;
+  if(!live||H.draw||paused||!p||p.late||m.round!==round||p.res!==undefined||p.busy||now<H.open-300)return;
   const t=H.t,time=Math.max(0,(now-H.open)/1000);
   if(t.o){
     // вариант ответа: ученик присылает только номер, а правильный ответ знает один хост
@@ -2079,6 +2153,7 @@ function hostMod(id,m){
   persist();
 }
 function checkAll(){
+  if(live&&H&&H.draw){drawCheck();return}
   const active=Object.entries(players).filter(([id,p])=>!p.late&&!p.off&&(id!=="host"||$("iplay").checked));
   if(live&&active.length&&active.every(([,p])=>p.res!==undefined))finish();
 }
@@ -2088,7 +2163,7 @@ function startRound(){
   if(round===-1||round===deck.length-1){
     // начало новой игры: собираем задачи по выбранным темам и обнуляем счёт
     const on=[...document.querySelectorAll("#topics input:checked")].map(i=>i.value);
-    const d=TASKS.filter(t=>on.includes(t.g));
+    const d=buildDeck(on);
     if(!d.length){$("hostmsg").textContent="Отметь хотя бы одну тему.";return}
     $("hostmsg").textContent="";
     deck=d;gameTopics=on;history=[];renderStats();lockTopics(true);
@@ -2098,6 +2173,7 @@ function startRound(){
   const t=deck[round];
   resumeNote="";
   Object.values(players).forEach(p=>{delete p.res;delete p.late;delete p.keep;delete p.hintText;delete p.shield;p.tried=[];p.wrong=0;p.busy=false;p.cool=0;if(p.off)p.late=true});
+  if(t.draw){startDraw(t);return}
   live=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
   const opts=t.o&&shuffle(t.o),now=Date.now();
   H={t,opts,mods:{fifty:$("mod50").checked,hint:$("modHint").checked,shield:$("modShield").checked,assist:$("assist").checked},open:now+readSec*1000,think:readSec*1000,lim:limitOf(t)};
@@ -2110,7 +2186,7 @@ $("stop").onclick=()=>finish(true);
 $("pause").onclick=()=>{
   const on=!paused;
   if(on){timerLeft=timerAt-Date.now();clearTimeout(timerId);pauseT0=Date.now()}
-  else{if(timerFn)later(timerFn,timerLeft);if(H)H.open+=Date.now()-pauseT0}
+  else{if(timerFn)later(timerFn,timerLeft);if(H){const d=Date.now()-pauseT0;H.open+=d;if(H.dl)H.dl+=d;if(H.vEnd)H.vEnd+=d}}
   $("pause").textContent=on?"▶":"⏸";
   $("next").disabled=on||live;$("stop").disabled=on||!live;
   all({t:"pause",on});
@@ -2131,6 +2207,7 @@ function renderStats(){
 }
 function finish(force){
   if(!live)return;
+  if(H&&H.draw){drawSkip();return}
   // проверка, которая уже идёт, успевает закончиться (но не дольше 8 секунд)
   if(judging>0&&force!==true){
     if(!finishCap)finishCap=Date.now()+8000;
@@ -2158,8 +2235,9 @@ function finish(force){
 }
 
 function onClient(m){
+  if(drawClient(m))return;
   if(m.t==="board"){
-    list=m.list;tiles();
+    list=m.list;tiles();drawCfg=!!m.draw;themeBtnUpdate();
   }
   if(m.t==="fifty"){
     if(m.round!==round||done)return;
@@ -2185,7 +2263,7 @@ function onClient(m){
   if(m.t==="pause"){
     paused=m.on;$("veil").hidden=!paused;
     if(paused){pausedAt=performance.now();document.activeElement.blur()}
-    else{const d=performance.now()-pausedAt;startAt+=d;nextAt+=d}
+    else{const d=performance.now()-pausedAt;startAt+=d;nextAt+=d;dShift(d)}
   }
   if(m.t==="verdict"){
     // ответ учителя на нашу попытку: верно или нет, сколько ошибок и когда можно повторить
@@ -2211,6 +2289,7 @@ function onClient(m){
     }
   }
   if(m.t!=="round")return;
+  drawHide();
   if(m.after!==undefined&&m.round===round&&task)return;   // повтор для вернувшегося игрока: раунд у него уже открыт
   if(m.used!==undefined)usedMods=m.used;else if(m.round===0)usedMods={};
   modNow=!!m.modNow;
@@ -2279,6 +2358,287 @@ function lock(v){
   modLock(v);
   cm.setOption("readOnly",v?"nocursor":false);
 }
+</script>
+<script>
+/* ===== Рисовальные раунды: перерыв раз в 10 задач. Все рисуют на тему, потом по очереди оценивают рисунки ===== */
+let drawAfter=[],themes=[],usedBuiltin=[],drawCfg=false;
+const DRAW_THEMES=["Новогодний робот","Змея-программист","Компьютер будущего","Снеговик на каникулах","Мой лучший друг-питомец","Космический корабль","Город на другой планете","Волшебный лес","Дом моей мечты","Супергерой нашей школы","Динозавр в очках","Подводный мир","Идеальные каникулы","Кот-хакер","Замок на облаке","Моя любимая игра","Робот-повар","Весёлая математика","Летающий остров","Лучший день в школе","Добрый монстр","Машина будущего","Осенний парк","Робот и котёнок","Остров сокровищ","Мороженое-великан","Школа будущего","Дракон-программист"];
+const VOTE_MS=10000;
+gname.draw="Рисунок";
+function mergeDraw(base,after){const o=[];base.forEach((t,i)=>{o.push(t);if(after.includes(i))o.push({g:"draw",draw:true,q:"Рисунок"})});return o}
+// по одному рисовальному раунду в каждой десятке задач, в случайном месте (не первым и не последним в десятке)
+function buildDeck(on){
+  const base=TASKS.filter(t=>on.includes(t.g));
+  drawAfter=[];themes.forEach(x=>{x.used=false});usedBuiltin=[];
+  if($("drawOn").checked)for(let b=0;b+10<=base.length;b+=10)drawAfter.push(b+1+Math.floor(Math.random()*8));
+  return mergeDraw(base,drawAfter);
+}
+
+/* --- темы: игроки предлагают, учитель одобряет --- */
+const mkBtn=(t,f,title)=>{const b=document.createElement("button");b.type="button";b.className="small";b.textContent=t;if(title)b.title=title;b.onclick=f;return b};
+function renderThemes(){
+  const ok=themes.filter(x=>x.ok===true).length;
+  $("themeCnt").textContent=themes.length?"Одобрено "+ok+" из "+themes.length+(ok?"":". Пока ни одной: возьмём тему из готового списка."):"Пока никто не предложил. Если одобренных тем нет, возьмём тему из готового списка.";
+  $("themeList").replaceChildren(...themes.map(x=>{
+    const li=document.createElement("li");li.className="th "+(x.ok===true?"yes":x.ok===false?"no":"");
+    const s=document.createElement("span");s.textContent=x.text+(x.by?" · "+x.by:"")+(x.used?" · разыграна":"");
+    li.append(s,mkBtn("✓",()=>{x.ok=x.ok===true?null:true;renderThemes();persist()},"Одобрить"),mkBtn("✕",()=>{x.ok=x.ok===false?null:false;renderThemes();persist()},"Отклонить"));
+    return li;
+  }));
+}
+$("themeOk").onclick=()=>{themes.forEach(x=>{if(x.ok===null)x.ok=true});renderThemes();persist()};
+$("themeAdd").onclick=()=>{const v=$("themeOwn").value.replace(/\s+/g," ").trim().slice(0,40);if(!v)return;themes.push({text:v,by:"",ok:true,used:false});$("themeOwn").value="";renderThemes();persist()};
+$("drawOn").onchange=()=>{board()};$("drawMin").onchange=()=>persist();
+function hostTheme(id,m){
+  const p=players[id];if(!p||!$("drawOn").checked)return;
+  const text=String(m.text||"").replace(/\s+/g," ").trim().slice(0,40);
+  const ack=(ok,t)=>reply(id,{t:"themeack",ok,text:t});
+  if(!text)return ack(false,"Напиши тему.");
+  if(themes.filter(x=>x.pid===id).length>=3)return ack(false,"Ты уже предложил три темы.");
+  if(themes.some(x=>x.text.toLowerCase()===text.toLowerCase()))return ack(false,"Такая тема уже есть.");
+  themes.push({text,by:p.name,pid:id,ok:null,used:false});
+  renderThemes();persist();
+  ack(true,"Отправлено учителю. Если он одобрит, тему могут разыграть.");
+}
+
+/* --- учитель: ход рисовального раунда --- */
+const drawers=()=>Object.entries(players).filter(([id,p])=>!p.off&&(id!=="host"||$("iplay").checked));
+function startDraw(t){
+  const pool=themes.filter(x=>x.ok===true&&!x.used);let theme;
+  if(pool.length){const x=pool[Math.floor(Math.random()*pool.length)];x.used=true;theme=x.text}
+  else{const fb=DRAW_THEMES.filter(x=>!usedBuiltin.includes(x));const src=fb.length?fb:DRAW_THEMES;theme=src[Math.floor(Math.random()*src.length)];usedBuiltin.push(theme)}
+  const secs=Math.round((+$("drawMin").value||5)*60);
+  live=true;$("thNow").hidden=true;$("next").disabled=true;$("stop").disabled=false;$("next").textContent="Следующий раунд";
+  H={t,draw:true,phase:"draw",theme,secs,dl:Date.now()+secs*1000,imgs:{},mods:{},open:0,think:0,lim:0};
+  all({t:"draw",round,total:deck.length,theme,left:secs*1000,play:$("iplay").checked});
+  later(drawEnd,secs*1000+4000);
+  renderThemes();persist();
+}
+function drawCheck(){
+  if(!(live&&H&&H.draw)||paused)return;
+  if(H.phase==="draw"){
+    const d=drawers(),n=d.filter(([id])=>id in H.imgs).length;
+    reply("host",{t:"dprog",round,text:"Сдали рисунок: "+n+" из "+d.length});
+    if(d.length&&n===d.length)later(drawEnd,1200);
+  }else if(H.phase==="vote"&&H.elig){
+    const n=Object.keys(H.votes[H.cur]||{}).length;
+    reply("host",{t:"dprog",round,text:"Оценили: "+n+" из "+H.elig.length});
+    if(H.elig.length&&n>=H.elig.length&&!H.adv){H.adv=true;later(voteNext,900)}
+  }
+}
+function hostDrawing(id,m){
+  if(!(live&&H&&H.draw&&H.phase==="draw")||m.round!==round||!players[id]||id in H.imgs)return;
+  const ok=typeof m.img==="string"&&m.img.length<=70000&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.img);
+  H.imgs[id]=ok?m.img:false;
+  drawCheck();
+}
+function drawEnd(){
+  if(!(live&&H&&H.draw&&H.phase==="draw"))return;
+  H.order=shuffle(Object.keys(H.imgs).filter(id=>H.imgs[id]&&players[id]));
+  H.phase="vote";H.cur=-1;H.votes=[];H.need=[];
+  if(!H.order.length)return drawResults();
+  voteNext();
+}
+function voteNext(){
+  if(!(live&&H&&H.draw))return;
+  const k=++H.cur;
+  if(k>=H.order.length)return drawResults();
+  const au=H.order[k];H.votes[k]={};H.adv=false;
+  H.elig=Object.entries(players).filter(([id,p])=>!p.off&&id!==au&&(id!=="host"||$("iplay").checked)).map(e=>e[0]);
+  H.need[k]=H.elig.length;
+  H.vEnd=Date.now()+VOTE_MS;
+  all({t:"dshow",round,k,n:H.order.length,img:H.imgs[au],left:VOTE_MS});
+  reply(au,{t:"dmine",round,k});
+  reply("host",{t:"dprog",round,text:"Оценили: 0 из "+H.elig.length});
+  later(voteNext,VOTE_MS);
+}
+function hostVote(id,m){
+  if(!(live&&H&&H.draw&&H.phase==="vote")||paused||m.round!==round||m.k!==H.cur||!H.elig||!H.elig.includes(id))return;
+  if(!Number.isInteger(m.v)||m.v<1||m.v>5)return;
+  H.votes[H.cur][id]=m.v;
+  drawCheck();
+}
+function drawSkip(){
+  if(!(live&&H&&H.draw))return;
+  cancel();
+  if(H.phase==="draw")drawEnd();else voteNext();
+}
+// Итог: оценка рисунка = среднее по оценкам игроков. Кто не оценил, тому автоматически ставится эта же средняя, поэтому она не меняется.
+function drawResults(){
+  cancel();
+  const rows=H.order.map((id,k)=>{
+    const R=Object.values(H.votes[k]||{}),mean=R.length?R.reduce((a,b)=>a+b,0)/R.length:3,pt=Math.round(mean*10),p=players[id];
+    if(p)p.score+=pt;
+    return {k,name:p?p.name:"?",mean:Math.round(mean*100)/100,pt,n:R.length,need:H.need[k]||0};
+  }).sort((a,b)=>b.mean-a.mean||a.k-b.k);
+  const miss=drawers().filter(([id])=>!H.imgs[id]).map(e=>e[1].name);
+  live=false;
+  const last=round===deck.length-1,next=!last&&$("auto").checked;
+  history.push({n:round+1,g:"draw",label:"🎨 "+H.theme,ok:rows.length,total:rows.length+miss.length,wrong:0,avg:null,miss});
+  renderStats();if(last)$("statbox").open=true;
+  board();
+  all({t:"dres",round,last,next,gap:gapMs(),list:rows,none:miss});
+  if(next)later(startRound,gapMs());
+  $("next").disabled=paused;$("stop").disabled=true;
+  $("next").textContent=last?"Играть сначала":"Следующий раунд";
+  if(last)lockTopics(false);
+  persist();
+}
+function drawSync(id){
+  if(!hnet||!players[id])return;
+  if(H.phase==="draw")hnet.send(id,{t:"draw",round,total:deck.length,theme:H.theme,left:Math.max(0,H.dl-Date.now()),play:true,sent:id in H.imgs,sync:true});
+  else if(H.order&&H.cur>=0&&H.order[H.cur]){
+    const au=H.order[H.cur];
+    hnet.send(id,{t:"dshow",round,k:H.cur,n:H.order.length,img:H.imgs[au],left:Math.max(0,H.vEnd-Date.now()),sync:true});
+    if(au===id)hnet.send(id,{t:"dmine",round,k:H.cur});
+  }
+}
+
+/* --- игрок: холст, оценка, результаты --- */
+const DR={round:-1,live:false,phase:"",ops:[],col:"#17213d",w:10,erase:false,sent:false,end:0,len:0,k:-1,mine:false,my:0,imgs:{},iv:0,cur:null};
+const dcv=$("dcv"),dctx=dcv.getContext("2d");
+const DCOLORS=["#17213d","#c0362c","#f08c00","#ffd43b","#2f9e44","#1c7ed6","#7048e8","#f06595","#7d4e24","#868e96"];
+const DSIZES=[["•",4],["●",10],["⬤",22]];
+function dStroke(o,a,b){
+  dctx.strokeStyle=dctx.fillStyle=o.c;dctx.lineWidth=o.w;dctx.lineCap=dctx.lineJoin="round";
+  if(!b){dctx.beginPath();dctx.arc(a[0],a[1],o.w/2,0,7);dctx.fill();return}
+  dctx.beginPath();dctx.moveTo(a[0],a[1]);dctx.lineTo(b[0],b[1]);dctx.stroke();
+}
+function dRedraw(){
+  dctx.fillStyle="#fff";dctx.fillRect(0,0,dcv.width,dcv.height);
+  for(const o of DR.ops){
+    if(o.clear){dctx.fillStyle="#fff";dctx.fillRect(0,0,dcv.width,dcv.height);continue}
+    if(o.p.length===1)dStroke(o,o.p[0]);else for(let i=1;i<o.p.length;i++)dStroke(o,o.p[i-1],o.p[i]);
+  }
+}
+const dInk=()=>{let ink=false;for(const o of DR.ops){if(o.clear)ink=false;else ink=true}return ink};
+function dExport(){
+  const o=document.createElement("canvas");o.width=480;o.height=320;
+  const c=o.getContext("2d");c.fillStyle="#fff";c.fillRect(0,0,480,320);c.drawImage(dcv,0,0,480,320);
+  let u="";for(let q=.8;q>=.3;q-=.1){u=o.toDataURL("image/jpeg",q);if(u.length<=60000)return u}
+  return u;
+}
+function dPoint(e){const r=dcv.getBoundingClientRect();return [Math.round((e.clientX-r.left)*dcv.width/r.width),Math.round((e.clientY-r.top)*dcv.height/r.height)]}
+dcv.onpointerdown=e=>{
+  if(!DR.live||DR.phase!=="draw"||DR.sent||paused||e.button>0)return;
+  e.preventDefault();dcv.setPointerCapture(e.pointerId);
+  if(DR.ops.length>600)return;
+  const p=dPoint(e);DR.cur={c:DR.erase?"#fff":DR.col,w:DR.erase?Math.max(DR.w,14):DR.w,p:[p]};DR.ops.push(DR.cur);dStroke(DR.cur,p);
+};
+dcv.onpointermove=e=>{
+  if(!DR.cur)return;
+  const p=dPoint(e),q=DR.cur.p[DR.cur.p.length-1];
+  if(Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1])<2||DR.cur.p.length>3000)return;
+  DR.cur.p.push(p);dStroke(DR.cur,q,p);
+};
+dcv.onpointerup=dcv.onpointercancel=()=>{DR.cur=null};
+$("dUndo").onclick=()=>{if(DR.sent)return;DR.ops.pop();dRedraw()};
+$("dClear").onclick=()=>{if(DR.sent||!DR.ops.length)return;DR.ops.push({clear:true});dRedraw()};
+$("dErase").onclick=()=>{DR.erase=!DR.erase;dToolUI()};
+function dToolUI(){
+  document.querySelectorAll("#dcolors button").forEach(b=>b.classList.toggle("sel",!DR.erase&&b.dataset.c===DR.col));
+  document.querySelectorAll("#dsizes button").forEach(b=>b.classList.toggle("sel",+b.dataset.w===DR.w));
+  $("dErase").classList.toggle("sel",DR.erase);
+}
+$("dcolors").replaceChildren(...DCOLORS.map(c=>{const b=document.createElement("button");b.type="button";b.dataset.c=c;b.style.background=c;b.setAttribute("aria-label","Цвет "+c);b.onclick=()=>{DR.col=c;DR.erase=false;dToolUI()};return b}));
+$("dsizes").replaceChildren(...DSIZES.map(([t,w])=>{const b=document.createElement("button");b.type="button";b.dataset.w=w;b.textContent=t;b.title="Толщина кисти";b.onclick=()=>{DR.w=w;dToolUI()};return b}));
+dToolUI();dRedraw();
+$("dDone").onclick=()=>dSubmit(false);
+function dSubmit(auto){
+  if(DR.sent||!DR.live)return;
+  DR.sent=true;
+  const has=dInk();
+  send({t:"drawing",round:DR.round,img:has?dExport():null});
+  $("dpaint").classList.add("sent");
+  $("dmsg").textContent=has?"✔ Рисунок отправлен. Ждём остальных…":"Пустой рисунок не отправлен. Ждём остальных…";
+}
+function dClock(left,total,color){
+  const s=Math.max(0,Math.ceil(left));
+  $("dclock").textContent="⏱ "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  $("dfill").style.width=Math.max(0,Math.min(1,left/total))*100+"%";$("dfill").style.background=color;
+}
+function dTick(){
+  if(paused||!DR.live)return;
+  const left=(DR.end-performance.now())/1000;
+  if(DR.phase==="draw"){
+    dClock(left,DR.len/1000,left>60?"var(--ok)":left>20?"orange":"var(--bad)");
+    if(left<=0&&!DR.sent&&DR.canDraw)dSubmit(true);
+  }else if(DR.phase==="vote")dClock(left,DR.len/1000,"var(--blue)");
+}
+function dStart(m){
+  if(DR.live&&DR.round===m.round&&m.sync){DR.end=performance.now()+m.left;return}
+  clearInterval(tick);clearInterval(DR.iv);
+  round=m.round;done=true;lock(true);
+  DR.round=m.round;DR.live=true;DR.phase="draw";DR.ops=[];DR.cur=null;DR.sent=!!m.sent;DR.imgs={};DR.k=-1;DR.mine=false;
+  DR.canDraw=!isHost||m.play;DR.len=m.left;DR.end=performance.now()+m.left;
+  $("game").hidden=true;$("final").hidden=true;$("draw").hidden=false;
+  $("dphase").textContent="🎨 Рисуем!";
+  $("dtheme").replaceChildren(Object.assign(document.createElement("small"),{textContent:"Рисунок "+(m.round+1)+" из "+m.total+" · тема"}),m.theme);
+  $("dpaint").hidden=!DR.canDraw;$("dpaint").classList.toggle("sent",DR.sent);$("dvote").hidden=true;$("dres").hidden=true;
+  $("dprog").hidden=!isHost;$("dprog").textContent="";
+  $("dmsg").textContent=DR.canDraw?"Нарисуй картинку на эту тему. Когда закончишь, нажми «Готово». Время выйдет, и рисунок отправится сам.":"Ждём рисунки игроков…";
+  dRedraw();dToolUI();
+  DR.iv=setInterval(dTick,200);dTick();
+}
+function dStars(){
+  document.querySelectorAll("#dstars button").forEach(b=>{b.classList.toggle("sel",+b.dataset.v<=DR.my);b.disabled=DR.mine})
+}
+$("dstars").replaceChildren(...[1,2,3,4,5].map(v=>{const b=document.createElement("button");b.type="button";b.dataset.v=v;b.textContent="★";b.setAttribute("aria-label","Оценка "+v);
+  b.onclick=()=>{if(!DR.live||DR.phase!=="vote"||DR.mine||paused)return;DR.my=v;dStars();send({t:"vote",round:DR.round,k:DR.k,v})};return b}));
+function dShow(m){
+  if(!DR.live||m.round!==DR.round)return;
+  if(DR.phase==="vote"&&DR.k===m.k&&m.sync){DR.end=performance.now()+m.left;return}
+  DR.phase="vote";DR.k=m.k;DR.mine=false;DR.my=0;DR.imgs[m.k]=m.img;DR.len=m.left;DR.end=performance.now()+m.left;
+  $("dphase").textContent="⭐ Оцени рисунок";
+  $("dpaint").hidden=true;$("dres").hidden=true;$("dvote").hidden=false;
+  $("dimg").src=m.img;
+  $("dwho").textContent="Рисунок "+(m.k+1)+" из "+m.n;
+  $("dmsg").textContent=isHost&&!$("iplay").checked?"":"Поставь от 1 до 5 звёзд. Если не успеешь, оценка поставится сама.";
+  dStars();dTick();
+}
+function dMine(m){
+  if(!DR.live||m.round!==DR.round||m.k!==DR.k)return;
+  DR.mine=true;dStars();
+  $("dmsg").textContent="Это твой рисунок 😊 Свой оценивать нельзя. Ждём оценки других.";
+}
+function dRes(m){
+  if(m.round!==DR.round)return;
+  clearInterval(DR.iv);DR.phase="res";DR.live=false;
+  $("dphase").textContent="🏁 Итоги рисунка";$("dclock").textContent="";$("dfill").style.width="0";
+  $("dpaint").hidden=true;$("dvote").hidden=true;$("dres").hidden=false;$("dprog").hidden=true;
+  const ol=$("dresl");
+  ol.replaceChildren(...m.list.map((x,i)=>{
+    const li=document.createElement("li");
+    const img=DR.imgs[x.k];
+    if(img){const im=document.createElement("img");im.src=img;im.alt="Рисунок";li.append(im)}
+    const pl=list.find(p=>p.name===x.name);
+    const w=document.createElement("div");
+    const b=document.createElement("b");b.textContent=(["🥇","🥈","🥉"][i]||(i+1)+".")+" "+x.name;
+    const s=document.createElement("span");s.textContent="★ "+x.mean.toFixed(1)+" · +"+x.pt+" очк. · оценили "+x.n+" из "+x.need;
+    w.append(b,document.createElement("br"),s);li.append(w);return li;
+  }));
+  $("dmsg").textContent=(m.none&&m.none.length?"Без рисунка: "+m.none.join(", ")+". ":"")+(m.list.length?"":"Никто не нарисовал. ")+(m.next?"Скоро следующий раунд.":"");
+  if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
+}
+function drawHide(){clearInterval(DR.iv);DR.live=false;$("draw").hidden=true}
+function dShift(d){DR.end+=d}
+function themeBtnUpdate(){$("themeBtn").hidden=!drawCfg||isHost}
+$("themeBtn").onclick=()=>{$("themeMsg").textContent="";$("themeIn").value="";$("themeDlg").showModal();$("themeIn").focus()};
+$("themeSend").onclick=()=>{const v=$("themeIn").value.trim();if(v)send({t:"theme",text:v})};
+$("themeIn").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("themeSend").click()}};
+$("themeClose").onclick=()=>$("themeDlg").close();
+function drawClient(m){
+  switch(m.t){
+    case "draw":dStart(m);return true;
+    case "dshow":dShow(m);return true;
+    case "dmine":dMine(m);return true;
+    case "dres":dRes(m);return true;
+    case "dprog":if(m.round===DR.round&&isHost){$("dprog").hidden=false;$("dprog").textContent=m.text}return true;
+    case "themeack":$("themeMsg").textContent=m.text;if(m.ok)$("themeIn").value="";return true;
+  }
+  return false;
+}
+renderThemes();
 </script>
 <script>
 /* ===== Roblox: 3D-превью деталей (чистый CSS, без библиотек) ===== */
