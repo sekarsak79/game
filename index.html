@@ -238,6 +238,13 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
 #themeBtn{position:fixed;left:12px;bottom:52px;z-index:70;padding:6px 12px;font-size:.9rem}
 #themeMsg{min-height:1.4em;font-weight:700}
 @media(max-width:600px){#dresl img{width:100px}}
+/* команды */
+.thead{flex:0 0 100%;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;padding:4px 12px;border-radius:10px;color:#fff;font-weight:800;font-size:1rem}
+.thead span{font-size:1.4rem}
+#teamRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 14px;margin:8px 0}
+.trow{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.trow select{max-width:160px}
+#topTeams td{font-size:1.3rem;font-weight:800;padding:4px 16px 4px 0}
 </style>
 </head>
 <body>
@@ -315,6 +322,17 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
       <label><input type="checkbox" id="modHint"> 💡 Подсказка: показать начало решения (задачи с кодом)</label><br>
       <label><input type="checkbox" id="modShield"> 🛡 Щит: задача засчитывается как решённая идеально, на максимум баллов (любая задача)</label>
       <p class="small" style="margin:6px 0 0">В одном раунде игрок может использовать только одну способность, каждую по одному разу за игру.</p>
+    </fieldset>
+    <fieldset id="teamset"><legend>👥 Команды</legend>
+      <label><input type="checkbox" id="teamOn"> Командная игра: ты сам собираешь игроков в команды, слева видны команды и их очки</label>
+      <div id="teamBox" hidden>
+        <p><label>Команд: <select id="teamN"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+        <label>Счёт команды: <select id="teamAvg"><option value="avg">среднее на игрока (честно при разном составе)</option><option value="sum">сумма очков</option></select></label></p>
+        <p><label><input type="checkbox" id="teamHide" checked> Скрыть личные очки игроков: видны только очки команд (личные видишь только ты)</label></p>
+        <p class="small" id="teamCnt"></p>
+        <div id="teamRows"></div>
+        <button type="button" class="small" id="teamRandom">🎲 Раскидать всех случайно</button> <button type="button" class="small" id="teamClear">Сбросить команды</button>
+      </div>
     </fieldset>
     <fieldset id="drawset"><legend>🎨 Раунды-перерывы с рисунком</legend>
       <label><input type="checkbox" id="drawOn" checked> Раз в каждые 10 задач, в случайном месте: все рисуют на тему, потом по очереди оценивают рисунки друг друга (1–5 звёзд). Очки = средняя оценка × 10.</label><br>
@@ -397,7 +415,7 @@ li.CodeMirror-hint-active{background:var(--yellow);color:#17213d}
   <p id="dmsg"></p>
   <p id="dprog" hidden></p>
 </section>
-<section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="top"></table></section>
+<section id="final" hidden><h2>🏆 Таблица лидеров</h2><table id="topTeams" hidden></table><table id="top"></table></section>
 </div>
 <div><button id="pause" hidden title="Пауза">⏸</button></div>
 <button id="themeBtn" type="button" hidden title="Предложить тему для рисунка">🎨 Тема</button>
@@ -1299,14 +1317,16 @@ const cm=CodeMirror.fromTextArea($("src"),{mode:"python",theme:"dracula",lineNum
 function layout(){
   const el=$("players"),h=Math.max(innerHeight-120,300),w=el.clientWidth||200;
   let s=150;
-  while(s>48&&Math.ceil(list.length/Math.floor((w+8)/(s+8)))*(s+8)>h)s-=2;
+  while(s>48&&playersH(s,w)>h)s-=2;
   el.style.setProperty("--s",s+"px");
 }
 function tiles(){
-  $("players").replaceChildren(...list.map(p=>{
+  $("players").replaceChildren(...tileOrder().map(p=>{
+    if(p.hdr)return teamHeader(p);
     const d=document.createElement("div");d.className="tile"+(p.off?" off":"");d.title=p.name+(p.off?" (не в сети)":"");
     const n=document.createElement("b"),sc=document.createElement("span");
-    n.textContent=p.name;sc.textContent=p.score;
+    n.textContent=p.name;sc.textContent=(tmCfg.on&&tmCfg.hide&&!isHost)?"":p.score;
+    if(tmCfg.on&&p.team>=0&&TEAMS[p.team])d.style.borderColor=TEAMS[p.team][2];
     d.append(face(p.av),n,sc);
     if(isHost&&p.id&&p.id!=="host"){
       const k=document.createElement("button");k.type="button";k.className="kick";k.textContent="✕";
@@ -1823,9 +1843,9 @@ $("gap").onchange=()=>{$("gap").value=gapMs()/1000;persist()};
 
 function snapshot(){
   const ps={};
-  for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used}}
+  for(const [id,p] of Object.entries(players)){const used={...(p.used||{})};if(live&&p.modRound===round&&p.modKind)used[p.modKind]=false;ps[id]={name:p.name,av:p.av,score:p.score,used,team:p.team}}
   return {v:2,ts:Date.now(),code:hnet&&hnet.code,hid:hnet&&hnet.hid,topics:gameTopics,drawAfter,themes,round,live,history,banned,players:ps,note:resumeNote,
-    ui:{mode:$("mode").value,drawOn:$("drawOn").checked,drawMin:$("drawMin").value,assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
+    ui:{teamOn:$("teamOn").checked,teamN:$("teamN").value,teamAvg:$("teamAvg").value,teamHide:$("teamHide").checked,mode:$("mode").value,drawOn:$("drawOn").checked,drawMin:$("drawMin").value,assist:$("assist").checked,mod50:$("mod50").checked,modHint:$("modHint").checked,modShield:$("modShield").checked,iplay:$("iplay").checked,auto:$("auto").checked,gap:$("gap").value,tlim:$("tlim").value,read:readSec,
         sel:[...document.querySelectorAll("#topics input:checked")].map(i=>i.value)}};
 }
 function persist(now){
@@ -1839,11 +1859,11 @@ function restoreHost(s){
   resetGame();
   gameTopics=s.topics||[];banned=s.banned||[];history=s.history||[];
   const u=s.ui||{};
-  $("assist").checked=u.assist!==false;$("drawOn").checked=u.drawOn!==false;if(u.drawMin)$("drawMin").value=u.drawMin;drawAfter=s.drawAfter||[];themes=s.themes||[];renderThemes();if(u.mode)$("mode").value=u.mode;$("tlim").disabled=$("mode").value==="one";$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
+  $("assist").checked=u.assist!==false;$("drawOn").checked=u.drawOn!==false;if(u.drawMin)$("drawMin").value=u.drawMin;drawAfter=s.drawAfter||[];themes=s.themes||[];renderThemes();if(u.mode)$("mode").value=u.mode;$("teamOn").checked=!!u.teamOn;if(u.teamN)$("teamN").value=u.teamN;if(u.teamAvg)$("teamAvg").value=u.teamAvg;$("teamHide").checked=u.teamHide!==false;teamSig="";$("tlim").disabled=$("mode").value==="one";$("mod50").checked=!!u.mod50;$("modHint").checked=!!u.modHint;$("modShield").checked=!!u.modShield;
   $("iplay").checked=u.iplay!==false;$("auto").checked=u.auto!==false;$("gap").value=u.gap||10;$("tlim").value=u.tlim||"0";setRead(u.read||10,false);
   document.querySelectorAll("#topics input").forEach(i=>{i.checked=(u.sel||[]).includes(i.value)});
   const k=(s.v||1)<2?100:1;   // комната сохранена до смены шкалы баллов (было до 1000 за задачу)
-  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host",used:p.used||(p.used50?{fifty:true}:{})};
+  for(const [id,p] of Object.entries(s.players||{}))players[id]={name:p.name,av:p.av,score:Math.round(p.score/k),off:id!=="host",team:p.team,used:p.used||(p.used50?{fifty:true}:{})};
   if(!players.host)players.host={name:myName(),av:avatar,score:0};
   round=typeof s.round==="number"?s.round:-1;
   if(round>=0){deck=mergeDraw(TASKS.filter(t=>gameTopics.includes(t.g)),drawAfter);if(!deck.length||round>=deck.length)round=-1}
@@ -2018,11 +2038,12 @@ function send(m){isHost?onHost("host",m):link.send(m)}
 function reply(id,m){if(id==="host")onClient(m);else if(hnet)hnet.send(id,m)}
 function board(){
   if(!isHost)return;
+  renderTeamBox();
   // ученикам уходят только имя, аватарка, счёт и «в сети» (без служебных id), учителю ещё id для кнопки «исключить»
   const full=Object.entries(players).sort((a,b)=>b[1].score-a[1].score)
-    .map(([id,p])=>({id,name:p.name,av:p.av,score:p.score,off:!!p.off}));
-  if(hnet)hnet.all({t:"board",draw:$("drawOn").checked,list:full.map(({id,...r})=>r)});
-  onClient({t:"board",draw:$("drawOn").checked,list:full});
+    .map(([id,p])=>({id,name:p.name,av:p.av,score:p.score,off:!!p.off,team:p.team,host:id==="host"}));
+  if(hnet)hnet.all({t:"board",tm:tmNow(),draw:$("drawOn").checked,list:full.map(({id,...r})=>r)});
+  onClient({t:"board",tm:tmNow(),draw:$("drawOn").checked,list:full});
   persist();
 }
 
@@ -2224,7 +2245,7 @@ function finish(force){
   live=false;cancel();
   const t=H.t,last=round===deck.length-1;
   const win=Object.values(players).filter(p=>p.res!==undefined).sort((a,b)=>a.res-b.res);
-  const lines=win.map(p=>{const n=p.shield||H.one?10:pts(p.res,H.lim,p.wrong||0);p.score+=n;return p.name+": +"+n+(p.shield?" 🛡":"")});
+  const gains=[],lines0=win.map(p=>{const n=p.shield||H.one?10:pts(p.res,H.lim,p.wrong||0);p.score+=n;gains.push([p,n]);return p.name+": +"+n+(p.shield?" 🛡":"")}),lines=teamLines(gains,lines0);
   const act=Object.entries(players).filter(([id,p])=>!p.late&&(!p.off||p.res!==undefined)&&(id!=="host"||$("iplay").checked)).map(e=>e[1]);
   const okP=act.filter(p=>p.res!==undefined);
   history.push({n:round+1,g:t.g,label:short(t.c?t.c.replace(/\n/g," ⏎ "):t.q),ok:okP.length,total:act.length,wrong:act.reduce((a,p)=>a+(p.wrong||0),0),
@@ -2244,7 +2265,7 @@ function finish(force){
 function onClient(m){
   if(drawClient(m))return;
   if(m.t==="board"){
-    list=m.list;tiles();drawCfg=!!m.draw;themeBtnUpdate();
+    list=m.list;tmCfg=m.tm||{on:false};tiles();drawCfg=!!m.draw;themeBtnUpdate();
   }
   if(m.t==="fifty"){
     if(m.round!==round||done)return;
@@ -2288,7 +2309,7 @@ function onClient(m){
     sess.gen++;$("ti").hidden=true;
     $("phase").textContent="Раунд окончен";$("msg").textContent=m.text;bar(0,"");clock("","");$("thNow").hidden=true;
     $("sol").hidden=!m.sol;$("sol").textContent=m.sol||"";
-    if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
+    if(m.last){finalTables();$("final").hidden=false;$("final").scrollIntoView()}
     if(m.next){
       $("phase").textContent="Раунд окончен. Скоро следующий";clock("","");$("thNow").hidden=true;
       const gp=m.gap||10000;
@@ -2355,7 +2376,8 @@ function solved(shield){
 }
 // способности: по одной за раунд, каждая один раз за игру (всё проверяет учитель)
 const MODS=[["fifty","🎯 50/50"],["hint","💡 Подсказка"],["shield","🛡 Щит"]];
-let usedMods={},modNow=false,oneMode=false;
+let usedMods={},modNow=false,oneMode=false,tmCfg={on:false};
+const tmNow=()=>({on:$("teamOn").checked,n:+$("teamN").value,avg:$("teamAvg").value,hide:$("teamHide").checked});
 const modUI=()=>MODS.forEach(([k,l])=>{$(k).textContent=usedMods[k]?l+" (использовано)":l});
 const modLock=v=>{MODS.forEach(([k])=>{$(k).disabled=v||!!usedMods[k]||modNow});modUI()};
 MODS.forEach(([k])=>{$(k).onclick=()=>{
@@ -2454,11 +2476,11 @@ function voteNext(){
   const k=++H.cur;
   if(k>=H.order.length)return drawResults();
   const au=H.order[k];H.votes[k]={};H.adv=false;
-  H.elig=Object.entries(players).filter(([id,p])=>!p.off&&id!==au&&(id!=="host"||$("iplay").checked)).map(e=>e[0]);
+  H.elig=Object.entries(players).filter(([id,p])=>!p.off&&!sameTeam(id,au)&&(id!=="host"||$("iplay").checked)).map(e=>e[0]);
   H.need[k]=H.elig.length;
   H.vEnd=Date.now()+VOTE_MS;
   all({t:"dshow",round,k,n:H.order.length,img:H.imgs[au],left:VOTE_MS});
-  reply(au,{t:"dmine",round,k});
+  Object.keys(players).forEach(id=>{if(sameTeam(id,au))reply(id,{t:"dmine",round,k,own:id===au})});
   reply("host",{t:"dprog",round,text:"Оценили: 0 из "+H.elig.length});
   later(voteNext,VOTE_MS);
 }
@@ -2500,7 +2522,7 @@ function drawSync(id){
   else if(H.order&&H.cur>=0&&H.order[H.cur]){
     const au=H.order[H.cur];
     hnet.send(id,{t:"dshow",round,k:H.cur,n:H.order.length,img:H.imgs[au],left:Math.max(0,H.vEnd-Date.now()),sync:true});
-    if(au===id)hnet.send(id,{t:"dmine",round,k:H.cur});
+    if(sameTeam(id,au))hnet.send(id,{t:"dmine",round,k:H.cur,own:au===id});
   }
 }
 
@@ -2609,7 +2631,7 @@ function dShow(m){
 function dMine(m){
   if(!DR.live||m.round!==DR.round||m.k!==DR.k)return;
   DR.mine=true;dStars();
-  $("dmsg").textContent="Это твой рисунок 😊 Свой оценивать нельзя. Ждём оценки других.";
+  $("dmsg").textContent=m.own===false?"Это рисунок твоей команды 😊 Свою команду оценивать нельзя. Ждём оценки других.":"Это твой рисунок 😊 Свой оценивать нельзя. Ждём оценки других.";
 }
 function dRes(m){
   if(m.round!==DR.round)return;
@@ -2628,7 +2650,7 @@ function dRes(m){
     w.append(b,document.createElement("br"),s);li.append(w);return li;
   }));
   $("dmsg").textContent=(m.none&&m.none.length?"Без рисунка: "+m.none.join(", ")+". ":"")+(m.list.length?"":"Никто не нарисовал. ")+(m.next?"Скоро следующий раунд.":"");
-  if(m.last){table($("top"),list);$("final").hidden=false;$("final").scrollIntoView()}
+  if(m.last){finalTables();$("final").hidden=false;$("final").scrollIntoView()}
 }
 function drawHide(){clearInterval(DR.iv);DR.live=false;$("draw").hidden=true}
 function dShift(d){DR.end+=d}
@@ -2649,6 +2671,105 @@ function drawClient(m){
   return false;
 }
 renderThemes();
+</script>
+<script>
+/* ===== Команды: учитель сам собирает, очки команды видны сбоку ===== */
+const TEAMS=[["🔴","Красные","#d9473b"],["🔵","Синие","#2f7fd8"],["🟢","Зелёные","#2f9e44"],["🟡","Жёлтые","#c99700"],["🟣","Фиолетовые","#7048e8"]];
+let teamSig="";
+const teamOn=()=>$("teamOn").checked;
+function teamStand(){
+  const r=[];
+  for(let i=0;i<(tmCfg.n||0);i++){
+    const m=list.filter(p=>p.team===i);if(!m.length)continue;
+    const sum=m.reduce((a,p)=>a+p.score,0);
+    r.push({i,m,sum,val:tmCfg.avg==="sum"?sum:Math.round(sum/m.length)});
+  }
+  return r.sort((a,b)=>b.val-a.val);
+}
+function tileOrder(){
+  if(!tmCfg.on)return list;
+  const out=list.filter(p=>p.host&&!(p.team>=0)),byScore=a=>[...a].sort((x,y)=>y.score-x.score);
+  for(const t of teamStand()){
+    out.push({hdr:1,i:t.i,val:t.val,sum:t.sum,n:t.m.length});
+    out.push(...byScore(t.m));
+  }
+  const free=list.filter(p=>!(p.team>=0)&&!p.host);
+  if(free.length){out.push({hdr:1,i:-1});out.push(...byScore(free))}
+  return out;
+}
+function teamHeader(h){
+  const d=document.createElement("div");d.className="thead";
+  if(h.i<0){d.style.background="#6b7280";d.innerHTML="<b>Без команды</b>";return d}
+  const T=TEAMS[h.i];
+  d.style.background=T[2];
+  const b=document.createElement("b"),s=document.createElement("span");
+  b.textContent=T[0]+" "+T[1];s.textContent=h.val;
+  d.title=T[1]+": "+h.n+" игр., всего "+h.sum+" очк., в среднем "+Math.round(h.sum/h.n)+" на игрока";
+  d.append(b,s);return d;
+}
+function playersH(s,w){
+  const per=Math.max(1,Math.floor((w+8)/(s+8)));
+  if(!tmCfg.on)return Math.ceil(list.length/per)*(s+8);
+  const g={};let free=0;
+  list.forEach(p=>{if(p.team>=0)g[p.team]=(g[p.team]||0)+1;else if(!p.host)free++});
+  const sizes=Object.values(g);if(free)sizes.push(free);
+  return sizes.reduce((a,c)=>a+Math.ceil(c/per)*(s+8)+38,0)+(list.some(p=>p.host&&!(p.team>=0))?s+8:0);
+}
+function finalTables(){
+  const T=$("topTeams");
+  if(tmCfg.on){
+    T.hidden=false;
+    T.replaceChildren(...teamStand().map((t,i)=>{
+      const r=document.createElement("tr");
+      r.insertCell().textContent=["🥇","🥈","🥉"][i]||i+1;
+      r.insertCell().textContent=TEAMS[t.i][0]+" "+TEAMS[t.i][1];
+      r.insertCell().textContent=t.val+(tmCfg.avg==="sum"?"":" (в среднем на игрока)");
+      r.insertCell().textContent=t.m.map(p=>p.name).join(", ");
+      return r;
+    }));
+  }else T.hidden=true;
+  if(tmCfg.on&&tmCfg.hide&&!isHost)$("top").replaceChildren();else table($("top"),list);
+}
+function teamLines(gains,l0){
+  if(!(teamOn()&&$("teamHide").checked))return l0;
+  const by={},free=[],avg=$("teamAvg").value==="avg";
+  gains.forEach(([p,n])=>{if(p.team>=0)by[p.team]=(by[p.team]||0)+n;else free.push(p.name+": +"+n)});
+  return Object.keys(by).map(i=>{
+    const mem=Object.values(players).filter(q=>q.team==i).length||1;
+    return TEAMS[i][0]+" "+TEAMS[i][1]+": +"+(avg?Math.round(by[i]/mem):by[i]);
+  }).concat(free);
+}
+const sameTeam=(a,b)=>a===b||(teamOn()&&players[a]&&players[b]&&players[b].team>=0&&players[a].team===players[b].team);
+
+/* --- панель учителя --- */
+function renderTeamBox(){
+  $("teamBox").hidden=!teamOn();
+  if(!teamOn())return;
+  const n=+$("teamN").value;
+  const ps=Object.entries(players).filter(([id,p])=>id!=="host"||$("iplay").checked);
+  const sig=n+"|"+ps.map(([id,p])=>id+p.name+(p.team>=0?p.team:"-")).join(",");
+  const cnt=TEAMS.slice(0,n).map((T,i)=>T[0]+" "+ps.filter(([,p])=>p.team===i).length).join("  ");
+  $("teamCnt").textContent="В командах: "+cnt+" · без команды: "+ps.filter(([,p])=>!(p.team>=0)).length;
+  if(sig===teamSig)return;teamSig=sig;
+  $("teamRows").replaceChildren(...ps.map(([id,p])=>{
+    const row=document.createElement("label");row.className="trow";
+    const nm=document.createElement("span");nm.textContent=p.name;
+    const sel=document.createElement("select");
+    sel.append(new Option("— без команды",-1));
+    TEAMS.slice(0,n).forEach((T,i)=>sel.append(new Option(T[0]+" "+T[1],i)));
+    sel.value=p.team>=0&&p.team<n?p.team:-1;
+    sel.onchange=()=>{const v=+sel.value;if(v>=0)p.team=v;else delete p.team;board()};
+    row.append(nm,sel);return row;
+  }));
+}
+$("teamOn").onchange=()=>{board()};
+$("teamAvg").onchange=$("teamHide").onchange=()=>{board()};
+$("teamN").onchange=()=>{const n=+$("teamN").value;Object.values(players).forEach(p=>{if(p.team>=n)delete p.team});teamSig="";board()};
+$("teamRandom").onclick=()=>{
+  const n=+$("teamN").value,ids=shuffle(Object.entries(players).filter(([id,p])=>(id!=="host"||$("iplay").checked)&&!p.off).map(e=>e[0]));
+  ids.forEach((id,i)=>{players[id].team=i%n});teamSig="";board();
+};
+$("teamClear").onclick=()=>{Object.values(players).forEach(p=>{delete p.team});teamSig="";board()};
 </script>
 <script>
 /* ===== Roblox: 3D-превью деталей (чистый CSS, без библиотек) ===== */
